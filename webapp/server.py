@@ -720,7 +720,8 @@ def _serial_store(name):
 
 @app.get("/api/flashserials")
 def api_flashserials():
-    return dict(ok=True, data=read_json_store(_serial_store("flash_serials.json"), {}))
+    # the frontend expects the bare {serial: value} object (PS version served the file as-is)
+    return read_json_store(_serial_store("flash_serials.json"), {})
 
 @app.post("/api/flashserial")
 async def api_flashserial(request: Request):
@@ -740,7 +741,7 @@ async def api_flashserial(request: Request):
 
 @app.get("/api/labelserials")
 def api_labelserials():
-    return dict(ok=True, data=read_json_store(_serial_store("label_serials.json"), {}))
+    return read_json_store(_serial_store("label_serials.json"), {})
 
 @app.post("/api/labelserial")
 async def api_labelserial(request: Request):

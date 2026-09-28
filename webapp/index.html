@@ -123,7 +123,12 @@
   #plan-tl thead th, #plan-items thead th { position:sticky; top:0; z-index:2; }
   #plan-tl select.st-sel, #tl select.st-sel { padding:0 4px; max-width:190px; line-height:1; }
   #tl td.cmt { max-width:260px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:default; }
+  input[type="date"] { border:1px solid var(--line); border-radius:6px; padding:3px 6px; font:inherit; background:var(--input-bg); color:var(--text); }
+  input[type="date"]::-webkit-calendar-picker-indicator { cursor:pointer; }
+  body.dark input[type="date"] { color-scheme:dark; background:#2b2b2b; border-color:#4a4a4a; }
+  body.dark input[type="date"]::-webkit-calendar-picker-indicator { filter:invert(1); }
   .ms-chip { display:inline-block; padding:2px 10px; border-radius:6px; font-size:12px; font-weight:600; white-space:nowrap; }
+  .badge-new { float:right; background:#2563eb; color:#fff; border-radius:4px; padding:1px 7px; font-size:11px; font-weight:700; margin-left:6px; }
   .ms-miss { background:#dc2626; color:#fff; }
   .ms-done-no { background:#dc2626; color:#fff; }
   body.dark .ms-done-no { background:#7a1a1a; color:#ffbbbb; }
@@ -249,7 +254,7 @@
     <div class="summary" id="t-summary"></div>
     <div class="row" style="margin-top:8px">
       <button id="btn-view" class="sec" style="padding:4px 12px">Подробно (с номерами)</button>
-      <button id="btn-proliv" class="sec" style="padding:4px 12px">Найти/обновить проливную</button>
+      <button id="btn-proliv" class="sec" style="padding:4px 12px;margin-left:auto">Найти/обновить проливную</button>
     </div>
     <table id="t-compact">
       <thead><tr><th>Наименование</th><th>Шифр изделия</th><th style="text-align:right">Кол-во</th><th style="text-align:center">Принято</th></tr></thead>
@@ -257,7 +262,7 @@
     </table>
     <div id="t-items-wrap" style="display:none;max-height:510px;overflow-y:auto;border:1px solid var(--line);border-radius:0">
     <table id="t-items">
-      <thead><tr><th>#</th><th>Наименование</th><th>Шифр изделия</th><th>Серийный номер</th><th>Дата проливки</th><th>Проливная</th><th>Прошито</th><th>Этикетка</th></tr></thead>
+      <thead><tr><th>#</th><th>Наименование</th><th>Шифр изделия</th><th>Принято</th><th>Серийный номер</th><th>Дата проливки</th><th>Проливная</th><th>Прошито</th><th>Этикетка</th></tr></thead>
       <tbody></tbody>
     </table>
     </div>
@@ -375,7 +380,7 @@
   </section>
 
   <div class="card">
-    <h2>Журнал <button id="btn-clear-log" class="sec" style="float:right;padding:3px 12px;font-size:12px">Очистить</button></h2>
+    <h2>Журнал <button id="btn-view-log" class="sec" style="float:right;padding:3px 12px;font-size:12px;margin-right:14px" title="открыть journal.log как текстовый файл">Файл</button><button id="btn-clear-log" class="sec" style="float:right;padding:3px 12px;font-size:12px">Очистить</button></h2>
     <div id="status-line" class="hint">Готов к работе</div>
     <pre id="log"></pre>
     <div id="float-tip"></div>
@@ -432,6 +437,9 @@ function planStatusSel(it) {
 function makePlanView(P, title) {
   const el = (id) => document.getElementById(P + id);
   let batches = [], sel = null, fst = "active", fname = "";
+  let prevIds = null; // null until first load; then tracks known batch ids for NEW badges
+  const newIds = new Set();
+  let itemsReqSeq = 0; // guards against out-of-order responses when rows are clicked fast
   function renderList() {
     const tb = el("plan-tl").querySelector("tbody"); tb.innerHTML = "";
     const issue = el("plan-issue-filter") ? el("plan-issue-filter").value : "";
@@ -447,8 +455,9 @@ function makePlanView(P, title) {
       const tr = document.createElement("tr");
       tr.dataset.id = it.id;
       const qcCell = el("plan-issue-filter") ? `<td>${esc(it.qc || "—")}</td>` : "";
-      tr.innerHTML = `<td>${it.id}</td><td>${esc(it.name)}</td><td>${esc(it.kd || "—")}</td><td>${esc(it.shifr)}</td><td>${it.cnt}</td><td onclick="event.stopPropagation()">${planStatusSel(it)}</td>${qcCell}<td>${esc(it.add || "—")}</td>`;
-      tr.onclick = () => loadItems(it);
+      const nb = newIds.has(it.id) ? `<span class="badge-new">NEW</span>` : "";
+      tr.innerHTML = `<td>${it.id}</td><td>${esc(it.name)}${nb}</td><td>${esc(it.kd || "—")}</td><td>${esc(it.shifr)}</td><td>${it.cnt}</td><td onclick="event.stopPropagation()">${planStatusSel(it)}</td>${qcCell}<td>${esc(it.add || "—")}</td>`;
+      tr.onclick = () => { newIds.delete(it.id); const b = tr.querySelector(".badge-new"); if (b) b.remove(); loadItems(it); };
       tb.appendChild(tr);
     });
     el("plan-tl").querySelectorAll("select.st-sel").forEach(s2 => {
@@ -487,6 +496,8 @@ function makePlanView(P, title) {
     try {
       const d = await call("/api/plan?all=1");
       if (!d.ok) throw new Error(d.error || "ошибка SQL");
+      if (prevIds !== null) d.items.forEach(b => { if (!prevIds.has(b.id)) newIds.add(b.id); });
+      prevIds = new Set(d.items.map(b => b.id));
       batches = d.items;
       refreshNameFilter();
       renderList();
@@ -508,6 +519,7 @@ function makePlanView(P, title) {
     } catch (e) {}
   }
   async function loadItems(batch) {
+    const reqId = ++itemsReqSeq; // only the latest click may render
     sel = batch;
     el("plan-tl").querySelectorAll("tbody tr").forEach(r => r.classList.remove("sel"));
     const row = el("plan-tl").querySelector(`tbody tr[data-id="${batch.id}"]`);
@@ -518,6 +530,7 @@ function makePlanView(P, title) {
     setStatus(`Загрузка содержимого партии ${batch.id}...`);
     try {
       const d = await call("/api/plan/" + batch.id);
+      if (reqId !== itemsReqSeq) return; // a newer click already took over
       if (!d.ok) throw new Error(d.error || "ошибка SQL");
       d.items.forEach(it => {
         const tr = document.createElement("tr");
@@ -906,11 +919,13 @@ async function loadTask(id) {
     } else {
       const key = (it.shifr || "") + "|" + it.name;
       if (!groups.has(key)) {
-        const g = { type: "group", name: it.name, shifr: it.shifr, vep: it.vep, ks: it.ks, cnt: 0 };
+        const g = { type: "group", name: it.name, shifr: it.shifr, vep: it.vep, ks: it.ks, cnt: 0, bound: 0, acc: 0 };
         groups.set(key, g);
         rows.push(g);
       }
-      groups.get(key).cnt++;
+      const g2 = groups.get(key);
+      g2.cnt++;
+      if (it.bound) { g2.bound++; if (it.acc) g2.acc++; }
     }
   });
   let rowIdx = 1;
@@ -930,9 +945,17 @@ async function loadTask(id) {
       }
       const lbl = it.serial ? `<input type="checkbox" class="lbl-cb" data-ser="${esc(it.serial)}">` : "";
       const fl = it.serial ? `<input type="checkbox" class="fl-cb" data-ser="${esc(it.serial)}">` : "";
-      tr.innerHTML = `<td>${rowIdx++}</td><td>${esc(it.name)}</td><td>${esc(it.shifr)}${it.vep||it.ks?' <span class="badge">'+(it.vep?'ВЭП':'КС')+'</span>':''}</td><td>${esc(it.serial)}</td><td>${esc(it.dctl || "")}</td><td>${prlView}</td><td style="text-align:center" onclick="event.stopPropagation()">${fl}</td><td style="text-align:center" onclick="event.stopPropagation()">${lbl}</td>`;
+      const accChip = !it.bound
+        ? `<span class="ms-chip ms-done-none">—</span>`
+        : (it.acc ? `<span class="ms-chip ms-done-yes">Да</span>` : `<span class="ms-chip ms-done-no">Нет</span>`);
+      tr.innerHTML = `<td>${rowIdx++}</td><td>${esc(it.name)}</td><td>${esc(it.shifr)}${it.vep||it.ks?' <span class="badge">'+(it.vep?'ВЭП':'КС')+'</span>':''}</td><td>${accChip}</td><td>${esc(it.serial)}</td><td>${esc(it.dctl || "")}</td><td>${prlView}</td><td style="text-align:center" onclick="event.stopPropagation()">${fl}</td><td style="text-align:center" onclick="event.stopPropagation()">${lbl}</td>`;
     } else {
-      tr.innerHTML = `<td></td><td>${esc(r.name)} <b>&times;${r.cnt}</b></td><td>${esc(r.shifr)}${r.vep||r.ks?' <span class="badge">'+(r.vep?'ВЭП':'КС')+'</span>':''}</td><td>без номера</td><td></td><td></td><td></td><td></td>`;
+      const accAgg = r.bound === 0
+        ? `<span class="ms-chip ms-done-none">—</span>`
+        : (r.acc === r.bound
+          ? `<span class="ms-chip ms-done-yes">Да</span>`
+          : (r.acc === 0 ? `<span class="ms-chip ms-done-no">Нет</span>` : `<span class="ms-chip" style="background:#ea580c;color:#fff">${r.acc}/${r.bound}</span>`));
+      tr.innerHTML = `<td></td><td>${esc(r.name)}</td><td>${esc(r.shifr)}${r.vep||r.ks?' <span class="badge">'+(r.vep?'ВЭП':'КС')+'</span>':''}<span style="float:right"><b>&times;${r.cnt}</b></span></td><td>${accAgg}</td><td>без номера</td><td></td><td></td><td></td><td></td>`;
     }
     tb.appendChild(tr);
   });
@@ -1090,8 +1113,12 @@ function renderTaskList() {
         : (t.msProdEnd
           ? `<span class="ms-chip ms-done-yes" title="Завершение производства: ${escAttr(t.msProdEnd)}">Да</span>`
           : `<span class="ms-chip ms-done-no">Нет</span>`));
-    tr.innerHTML = `<td>${t.id}</td><td><b>${t.cfg}</b></td><td>${esc(t.client)}</td><td>${statusSelectHtml(t)}</td><td class="cmt" title="${escAttr(t.coment || "")}">${esc(t.coment)}</td><td>${esc(t.ship)}</td><td style="font-size:12px;white-space:nowrap">${compHtml}</td><td>${olCell}</td><td>${msChip}</td><td>${doneChip}</td>`;
-    tr.onclick = () => { $("#tid").value = t.id; withBusy($("#btn-load"), () => loadTask(t.id)); markSelected(t.id); };
+    const newBadge = newTaskIds.has(t.id) ? `<span class="badge-new">NEW</span>` : "";
+    tr.innerHTML = `<td>${t.id}</td><td><b>${t.cfg}</b></td><td>${esc(t.client)}${newBadge}</td><td>${statusSelectHtml(t)}</td><td class="cmt" title="${escAttr(t.coment || "")}">${esc(t.coment)}</td><td>${esc(t.ship)}</td><td style="font-size:12px;white-space:nowrap">${compHtml}</td><td>${olCell}</td><td>${msChip}</td><td>${doneChip}</td>`;
+    tr.onclick = () => {
+      if (newTaskIds.delete(t.id)) { const c = tr.querySelector(".badge-new"); if (c) c.remove(); }
+      $("#tid").value = t.id; withBusy($("#btn-load"), () => loadTask(t.id)); markSelected(t.id);
+    };
     tb.appendChild(tr);
   });
   document.querySelectorAll("#tl button.mini[data-olid]").forEach(btn => {
@@ -1310,27 +1337,30 @@ async function loadLabelStatus() {
   flSerials.forEach(ser => {
     try { applyFlashLock(ser); } catch(e) { appendLog(`applyFlashLock error for ${ser}: ${e}`, false); }
   });
-  // row selection on click in detailed + compact views; update programming panel
-  document.querySelectorAll("#t-items tbody tr, #t-compact tbody tr").forEach(tr => {
-    tr.addEventListener("click", () => {
-      const wrap = tr.closest("#t-items-wrap, .card");
-      wrap.querySelectorAll("tr.tbl-sel").forEach(r => r.classList.remove("tbl-sel"));
-      tr.classList.add("tbl-sel");
-      // extract serial from the selected row (if any)
-      const serTd = tr.querySelectorAll("td")[3];
-      const ser = serTd ? serTd.textContent.trim() : "";
-      if (ser && ser !== "без номера" && /^\d+$/.test(ser)) {
-        selectedPipSerial = ser;
-      } else {
-        selectedPipSerial = "";
-      }
-      updateSelPipLabel();
-    });
-  });
+  updateSelPipLabel();
 }
 
 // --- programming panel: selected PIP + flash button ---
 let selectedPipSerial = "";
+// delegated row selection (survives table re-renders); updates the programming panel
+document.querySelector("#t-items tbody").addEventListener("click", (e) => {
+  const tr = e.target.closest("tr");
+  if (!tr) return;
+  document.querySelectorAll("#t-items tbody tr.tbl-sel").forEach(r => r.classList.remove("tbl-sel"));
+  tr.classList.add("tbl-sel");
+  const serTd = tr.children[4]; // col 5: #, name, shifr, PRINYATO, serial
+  const ser = serTd ? serTd.textContent.trim() : "";
+  selectedPipSerial = (ser && ser !== "без номера" && /^\d+$/.test(ser)) ? ser : "";
+  updateSelPipLabel();
+});
+document.querySelector("#t-compact tbody").addEventListener("click", (e) => {
+  const tr = e.target.closest("tr");
+  if (!tr) return;
+  document.querySelectorAll("#t-compact tbody tr.tbl-sel").forEach(r => r.classList.remove("tbl-sel"));
+  tr.classList.add("tbl-sel");
+  selectedPipSerial = "";
+  updateSelPipLabel();
+});
 function updateSelPipLabel() {
   const el = $("#sel-pip");
   if (!el) return;
@@ -1638,6 +1668,7 @@ $("#pr-btn").onclick = async () => {
   prTimer = setInterval(prPoll, 3000);
 };
 $("#btn-clear-log").onclick = () => { logEl.textContent = ""; setStatus("Журнал очищен", "status-ok"); };
+$("#btn-view-log").onclick = () => { window.open("/api/journal", "_blank"); };
 // printer status: button shows model name, click = query tape width
 let printerTapeMm = "";
 async function pollPrinter() {
@@ -1699,6 +1730,7 @@ setInterval(mbLoadPorts, 3000);
 // --- monitor for new/deleted task IDs in SQL ---
 let knownTaskIds = new Set();
 let knownTaskMap = {};
+const newTaskIds = new Set(); // NEW badge until the row is clicked
 async function monitorNewTasks() {
   let d;
   try {
@@ -1717,6 +1749,7 @@ async function monitorNewTasks() {
     if (newIds.length > 0) {
       for (const id of newIds) {
         const nt = currentMap[id];
+        newTaskIds.add(id);
         appendLog(`Новое задание: №${nt.cfg} — ${nt.client}`, true);
       }
       try {

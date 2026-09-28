@@ -1414,54 +1414,54 @@ $("#pg-flash").onclick = async () => {
       if (d.ident) appendLog(`ПР200: ${d.ident} → репликатор ${d.volt}`, true);
       let lastLen = 0;
       let flashFinished = false;
-      const pollTimer = setInterval(async () => {
+      // SSE: сервер сам толкает статус, никакого опроса
+      const es = new EventSource("/api/flash-events");
+      es.onmessage = (ev) => {
         if (flashFinished) return;
-        try {
-          const s = await (await fetch("/api/flash-status")).json();
-          if (flashFinished) return; // second check after await (race condition fix)
-          const out = s.output || "";
-          if (out.length > lastLen) {
-            const newLines = out.substring(lastLen).split("\n")
-              .filter(l => l.trim() && !/^progress(Value|MaxValue)=\d+/.test(l.trim()));
-            for (const nl of newLines) appendLog(nl);
-            lastLen = out.length;
+        let s; try { s = JSON.parse(ev.data); } catch { return; }
+        const out = s.output || "";
+        if (out.length > lastLen) {
+          const newLines = out.substring(lastLen).split("\n")
+            .filter(l => l.trim() && !/^progress(Value|MaxValue)=\d+/.test(l.trim()));
+          for (const nl of newLines) appendLog(nl);
+          lastLen = out.length;
+        }
+        if (s.progressMax > 0) {
+          const pct = Math.round(s.progress / s.progressMax * 100);
+          $("#flash-bar").style.width = pct + "%";
+          $("#flash-bar-txt").textContent = pct + "%";
+        }
+        if (s.done) {
+          flashFinished = true;
+          es.close();
+          $("#flash-bar-wrap").style.display = "none";
+          if (s.exitCode === 0) {
+            const identMsg = d.ident ? ` (${d.ident})` : "";
+            appendLog(`Прошивка завершена успешно${identMsg}`, true);
+            setStatus("Прошивка завершена", "status-ok");
+            const taskCfg = $("#cfgq").value || $("#t-cfg").textContent || 0;
+            fetch("/api/flashserial", {
+              method: "POST",
+              headers: { "Content-Type": "application/json; charset=utf-8" },
+              body: JSON.stringify({ serial: serial, flashed: true, task: taskCfg })
+            }).then(r => r.json()).then(res => {
+              if (res.ok) {
+                flashedSerials[serial] = new Date().toLocaleDateString("ru-RU");
+                const flCb = document.querySelector(`#t-items input.fl-cb[data-ser="${serial}"]`);
+                if (flCb) flCb.checked = true;
+                updateSelPipLabel();
+                appendLog(`Статус «прошито» сохранён для ${serial}`, true);
+              } else {
+                appendLog(`Ошибка сохранения статуса для ${serial}`, false);
+              }
+            }).catch(err => appendLog(`Сеть: ${err}`, false));
+          } else {
+            appendLog(`Прошивка завершилась с ошибкой (exit ${s.exitCode})`, false);
+            setStatus("Ошибка прошивки", "status-err");
           }
-          if (s.progressMax > 0) {
-            const pct = Math.round(s.progress / s.progressMax * 100);
-            $("#flash-bar").style.width = pct + "%";
-            $("#flash-bar-txt").textContent = pct + "%";
-          }
-          if (s.done) {
-            flashFinished = true;
-            clearInterval(pollTimer);
-            $("#flash-bar-wrap").style.display = "none";
-            if (s.exitCode === 0) {
-              const identMsg = d.ident ? ` (${d.ident})` : "";
-              appendLog(`Прошивка завершена успешно${identMsg}`, true);
-              setStatus("Прошивка завершена", "status-ok");
-              const taskCfg = $("#cfgq").value || $("#t-cfg").textContent || 0;
-              fetch("/api/flashserial", {
-                method: "POST",
-                headers: { "Content-Type": "application/json; charset=utf-8" },
-                body: JSON.stringify({ serial: serial, flashed: true, task: taskCfg })
-              }).then(r => r.json()).then(res => {
-                if (res.ok) {
-                  flashedSerials[serial] = new Date().toLocaleDateString("ru-RU");
-                  const flCb = document.querySelector(`#t-items input.fl-cb[data-ser="${serial}"]`);
-                  if (flCb) flCb.checked = true;
-                  updateSelPipLabel();
-                  appendLog(`Статус «прошито» сохранён для ${serial}`, true);
-                } else {
-                  appendLog(`Ошибка сохранения статуса для ${serial}`, false);
-                }
-              }).catch(err => appendLog(`Сеть: ${err}`, false));
-            } else {
-              appendLog(`Прошивка завершилась с ошибкой (exit ${s.exitCode})`, false);
-              setStatus("Ошибка прошивки", "status-err");
-            }
-          }
-        } catch(err2) { }
-      }, 100);
+        }
+      };
+      es.onerror = () => { es.close(); };
     } else {
       appendLog(d.output || "патч выполнен, порт ПР200 не выбран", true);
       setStatus("Готово (без прошивки)", "status-ok");

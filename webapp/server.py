@@ -691,7 +691,7 @@ async def api_flash_ske(request: Request):
             out_exe.unlink()
             conv.replace(out_exe)
     if not port:
-        return dict(ok=True, output=patch_out + "\n(выбери порт ПР200 для прошивки)", exe=str(out_exe), flashed=False)
+        return dict(ok=True, output=patch_out + " (выбери порт ПР200 для прошивки)", exe=str(out_exe), flashed=False, started=False)
 
     def worker():
         flash_state["busy"] = True
@@ -704,7 +704,36 @@ async def api_flash_ske(request: Request):
         flash_state["busy"] = False
 
     threading.Thread(target=worker, daemon=True).start()
-    return dict(ok=True, output=patch_out, exe=str(out_exe), flashed=True)
+    return dict(ok=True, output=patch_out, exe=str(out_exe), flashed=True, started=True,
+                ident=ident if isinstance(ident, str) else "", volt=volt)
+
+@app.get("/api/flash-events")
+async def api_flash_events():
+    """SSE-стрим статуса прошивки: без клиентского опроса."""
+    import asyncio
+    from fastapi.responses import StreamingResponse
+
+    async def gen():
+        while True:
+            f = flash_state.get("file")
+            output = f.read_text(encoding="utf-8", errors="replace") if (f and f.exists()) else ""
+            pvs = re.findall(r"progressValue=([0-9]+)", output)
+            pms = re.findall(r"progressMaxValue=([0-9]+)", output)
+            done = not flash_state.get("busy", False)
+            exit_code = 0
+            if done and output:
+                if not (re.search(r"progressValue=100$", output, re.M) and "progressValue=150" in output):
+                    exit_code = 1
+            st = dict(running=not done, done=done, exitCode=exit_code, output=output,
+                      progress=int(pvs[-1]) if pvs else 0,
+                      progressMax=int(pms[-1]) if pms else 0)
+            yield "data: " + json.dumps(st, ensure_ascii=False) + chr(10) + chr(10)
+
+            if done:
+                break
+            await asyncio.sleep(0.2)
+    return StreamingResponse(gen(), media_type="text/event-stream")
+
 
 @app.get("/api/flash-status")
 def api_flash_status():

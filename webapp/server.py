@@ -709,9 +709,18 @@ async def api_flash_ske(request: Request):
 @app.get("/api/flash-status")
 def api_flash_status():
     f = flash_state.get("file")
-    if not f or not f.exists():
-        return dict(ok=True, done=True, output="")
-    return dict(ok=True, done=not flash_state["busy"], output=f.read_text(encoding="utf-8", errors="replace"))
+    output = f.read_text(encoding="utf-8", errors="replace") if (f and f.exists()) else ""
+    pvs = re.findall(r"progressValue=([0-9]+)", output)
+    pms = re.findall(r"progressMaxValue=([0-9]+)", output)
+    done = not flash_state.get("busy", False)
+    exit_code = 0
+    if done and output:
+        # success pattern (owen-logic skill): progressValue=150 seen + final 100 at line end
+        if not (re.search(r"progressValue=100$", output, re.M) and "progressValue=150" in output):
+            exit_code = 1
+    return dict(running=not done, done=done, exitCode=exit_code, output=output,
+                progress=int(pvs[-1]) if pvs else 0,
+                progressMax=int(pms[-1]) if pms else 0)
 
 # ---------------------------------------------------------------- serials stores
 

@@ -456,7 +456,7 @@ function makePlanView(P, title) {
       tr.dataset.id = it.id;
       const qcCell = el("plan-issue-filter") ? `<td>${esc(it.qc || "—")}</td>` : "";
       const nb = newIds.has(it.id) ? `<span class="badge-new">NEW</span>` : "";
-      tr.innerHTML = `<td>${it.id}</td><td>${esc(it.name)}${nb}</td><td>${esc(it.kd || "—")}</td><td>${esc(it.shifr)}</td><td>${it.cnt}</td><td onclick="event.stopPropagation()">${planStatusSel(it)}</td>${qcCell}<td>${esc(it.add || "—")}</td>`;
+      tr.innerHTML = `<td>${it.id}</td><td>${esc(it.name)}${nb}</td><td>${esc(it.kd || "—")}</td><td>${esc(it.shifr)}</td><td>${it.cnt}</td><td>${planStatusSel(it)}</td>${qcCell}<td>${esc(it.add || "—")}</td>`;
       tr.onclick = () => { newIds.delete(it.id); const b = tr.querySelector(".badge-new"); if (b) b.remove(); loadItems(it); };
       tb.appendChild(tr);
     });

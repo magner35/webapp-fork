@@ -672,9 +672,9 @@ async def api_flash_ske(request: Request):
     q20 = prol["q_lm"] if lm else prol["q_m3h"]
     lines = [f"_InZn={serial}", "_In4mA=0", f"_In20mA={q20}"]
     for i in range(1, 7):
-        lines.append(f"_InK{i}={round(float(proliv[f'K{i}']), 3)}")
-        lines.append(f"_InFk{i}={proliv[f'F{i}']}")
-    lines.append(f"_InМаксРасход-лмин={proliv['q_lm']}")
+        lines.append(f"_InK{i}={round(float(prol[f'K{i}']), 3)}")
+        lines.append(f"_InFk{i}={prol[f'F{i}']}")
+    lines.append(f"_InМаксРасход-лмин={prol['q_lm']}")
     lines.append(f"_IN-Мкуб_or_Л={'0' if lm else '1'}")
     varfile = out_dir / "vars.txt"
     varfile.write_text("\n".join(lines), encoding="utf-8")

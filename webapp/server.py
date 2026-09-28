@@ -60,7 +60,7 @@ def jdate(v):
 
 def read_json_store(p: Path, default):
     try:
-        return json.loads(p.read_text(encoding="utf-8"))
+        return json.loads(p.read_text(encoding="utf-8-sig"))  # sig: PS-written files carry a BOM
     except Exception:
         return default
 

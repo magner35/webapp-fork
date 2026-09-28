@@ -1,0 +1,8 @@
+webapp/proliv_data/
+webapp/ol_cache/
+webapp/journal.log
+webapp/flash_serials.json
+webapp/label_serials.json
+__pycache__/
+webapp/config_local.py
+zk/skills/moysklad/token.txt

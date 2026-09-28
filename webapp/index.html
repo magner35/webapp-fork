@@ -1,0 +1,1915 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Производственные задания: Учет клиентов → МойСклад</title>
+<style>
+  :root {
+    --bg:#f4f6f8; --card:#fff; --line:#dde3ea; --accent:#2563eb; --ok:#16a34a; --err:#dc2626; --muted:#6b7280;
+    --text:#111827; --text-h:#334155; --th-bg:#e2e8f0; --th-bd:#cbd5e1; --td-bd:#c9d3e0;
+    --sel-bg:#dbeafe; --hov-bg:#eef2ff; --input-bg:#fff; --btn-sec:#475569; --btn-sec-h:#334155;
+    --grp-bg:#f8fafc; --sum-bg:#eff6ff; --sum-bd:#bfdbfe; --sum-tx:#1e3a8a;
+    --mini-bg:#475569; --mini-dis:#cbd5e1; --mini-dis-tx:#64748b;
+    --prl-ok:#dcfce7; --prl-miss:#fee2e2; --rb-tx:#334155; --badge-bg:#e0e7ff; --badge-tx:#3730a3;
+    --st-none-bg:#e5e7eb; --st-none-tx:#374151; --border-l:#c9d3e0;
+  }
+  body.dark {
+    --bg:#2b2b2b; --card:#363636; --line:#4a4a4a; --accent:#555; --ok:#5a9e6e; --err:#c62828; --muted:#999;
+    --text:#e0e0e0; --text-h:#aaa; --th-bg:#404040; --th-bd:#555; --td-bd:#4a4a4a;
+    --sel-bg:#444; --hov-bg:#3d3d3d; --input-bg:#2b2b2b; --btn-sec:#666; --btn-sec-h:#555;
+    --grp-bg:#2b2b2b; --sum-bg:#3d3d3d; --sum-bd:#666; --sum-tx:#ccc;
+    --mini-bg:#666; --mini-dis:#404040; --mini-dis-tx:#666;
+    --prl-ok:#1a4a2a; --prl-miss:#5c1a1a; --rb-tx:#aaa; --badge-bg:#404040; --badge-tx:#ccc;
+    --st-none-bg:#404040; --st-none-tx:#999; --border-l:#4a4a4a;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 "Segoe UI", system-ui, sans-serif; background:var(--bg); color:var(--text); transition:background .2s,color .2s; }
+  header { background:#1e293b; color:#fff; padding:14px 22px; display:flex; justify-content:space-between; align-items:center; }
+  body.dark header { background:#222; border-bottom:1px solid #4a4a4a; }
+  header h1 { margin:0; font-size:17px; font-weight:600; }
+  header small { color:#94a3b8; }
+  main { max-width:1600px; margin:18px auto; padding:0 14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:5px; }
+  .card h2 { margin:0 0 10px; font-size:14px; color:var(--text-h); text-transform:uppercase; letter-spacing:.04em; }
+  input[type=text], input[type=number] { border:1px solid var(--line); border-radius:6px; padding:4px 8px; font:inherit; width:170px; background:var(--input-bg); color:var(--text); }
+  input:focus { outline:2px solid #bfdbfe; border-color:var(--accent); }
+  button { border:0; border-radius:6px; padding:4px 12px; font:inherit; cursor:pointer; background:var(--accent); color:#fff; }
+  button:hover { background:#1d4ed8; }
+  button:disabled { background:#93c5fd; cursor:wait; }
+  button.sec { background:var(--btn-sec); }
+  button.sec:hover { background:var(--btn-sec-h); }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  table { border-collapse:collapse; width:100%; margin-top:6px; table-layout:auto; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); font-size:13px; }
+  #t-items td:nth-child(2), #t-compact td:nth-child(1) { white-space:nowrap; }
+  th { color:var(--text-h); font-weight:700; background:var(--th-bg); border-bottom:2px solid var(--th-bd); }
+  th + th, td + td { border-left:1px solid var(--border-l); }
+  select { border:1px solid var(--line); border-radius:6px; padding:3px 6px; font:inherit; background:var(--input-bg); color:var(--text); }
+  .prl-btn { position:relative; display:inline-block; cursor:pointer; user-select:none; padding:2px 6px; border-radius:6px; background:var(--badge-bg); color:var(--badge-tx); }
+  .prl-btn:hover { filter:brightness(1.2); }
+  .prl-btn .tip { display:none; }
+  .prl-btn:hover .tip { display:none; }
+  #float-tip { display:none; position:fixed; background:#0f172a; color:#e2e8f0; padding:12px 16px; border-radius:8px; white-space:pre; font:14px/1.55 Consolas, monospace; z-index:9999; width:max-content; max-width:480px; box-shadow:0 6px 20px rgba(0,0,0,.5); pointer-events:none; border:1px solid #334155; }
+  .prl-btn.prl-ok { background:#2e7d32; color:#c8e6c9; }
+  .prl-btn.prl-miss { background:#c62828; color:#ffcdd2; }
+  .prl-btn.prl-wait { background:var(--badge-bg); color:var(--badge-tx); }
+  #float-tip .k-hl { color:#fbbf24; font-weight:700; }
+  #float-tip .f-hl { color:#34d399; font-weight:700; }
+  #float-tip .q-hl { color:#60a5fa; }
+  #float-tip .hdr { color:#f472b6; font-weight:700; }
+  #float-tip .dim { color:#94a3b8; }
+  button.mini { padding:2px 8px; font-size:11px; border-radius:6px; background:var(--mini-bg); color:#fff; border:0; cursor:pointer; }
+  button.mini:disabled { background:var(--mini-dis); color:var(--mini-dis-tx); cursor:not-allowed; }
+  button.mini:hover { background:var(--btn-sec-h); }
+  .rb { font-size:11px; margin-right:2px; cursor:pointer; white-space:nowrap; color:var(--rb-tx); }
+  .rb input { margin:0 1px 0 0; vertical-align:middle; }
+  .rbgrp { display:inline-block; padding:1px 6px; border:1px solid var(--line); border-radius:6px; margin-right:4px; background:var(--grp-bg); }
+  select.versel { border:1px solid var(--line); border-radius:6px; padding:1px 4px; font:11px inherit; background:var(--grp-bg); color:var(--text); margin-right:4px; cursor:pointer; }
+  #t-items thead th { position:sticky; top:0; z-index:2; }
+  body.dark #tl-wrap { background:#000; }
+  body.dark #plan-wrap { background:#000; border-color:#333; }
+  body.dark #plan-items-wrap { background:#000; border-color:#333; }
+  body.dark #plan-items tbody tr:hover { background:#1a1a1a; }
+  body.dark #tl tbody tr:hover { background:#1a1a1a; }
+  body.dark #tl tbody tr.sel { background:#333; }
+  #t-items tbody tr { cursor:default; }
+  #t-items tbody tr:hover, #t-compact tbody tr:hover { background:var(--hov-bg); }
+  #t-items tbody tr.tbl-sel, #t-compact tbody tr.tbl-sel { background:var(--sel-bg); }
+  body.dark #t-items-wrap { background:#000; border-color:#333; }
+  body.dark #t-compact { background:#000; }
+  body.dark #t-items tbody tr:hover, body.dark #t-compact tbody tr:hover { background:#1a1a1a; }
+  body.dark #t-items tbody tr.tbl-sel, body.dark #t-compact tbody tr.tbl-sel { background:#333; }
+  .btn-danger { background:#8b2020 !important; }
+  .btn-danger:hover { background:#a03030 !important; }
+  body.dark .btn-danger { background:#5c1a1a !important; }
+  body.dark .btn-danger:hover { background:#6e2525 !important; }
+  button.prl-ok { background:#2e7d32 !important; color:#c8e6c9; }
+  button.prl-miss { background:#c62828 !important; color:#ffcdd2; }
+  body.dark .prl-btn.prl-ok { background:#1a4a2a; color:#8fce9c; }
+  body.dark .prl-btn.prl-miss { background:#5c1a1a; color:#e0a0a0; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:8px 18px; }
+  .grid .lbl { color:var(--muted); font-size:12px; }
+  .grid .val { font-weight:600; }
+  .badge { display:inline-block; padding:2px 9px; border-radius:999px; font-size:12px; background:var(--badge-bg); color:var(--badge-tx); margin-left:6px; }
+  .summary { background:var(--sum-bg); border:1px solid var(--sum-bd); color:var(--sum-tx); border-radius:8px; padding:8px 12px; margin-top:10px; font-size:13px; }
+  pre#log { background:#0f172a; color:#e2e8f0; border-radius:8px; padding:12px; font:12px/1.5 Consolas, monospace; max-height:340px; overflow:auto; white-space:pre-wrap; border:1px solid #334155; }
+  body.dark pre#log { background:#000; border-color:#333; }
+  .status-ok { color:var(--ok); font-weight:700; }
+  .status-err { color:var(--err); font-weight:700; }
+  .hint { color:var(--muted); font-size:12px; }
+  .st-chip { display:inline-block; padding:3px 12px; border-radius:6px; font-size:12px; font-weight:600; white-space:nowrap; }
+  #tl tbody tr { cursor:pointer; }
+  #tl tbody tr:hover { background:var(--hov-bg); }
+  #tl tbody tr.sel { background:var(--sel-bg); }
+  #plan-tl tbody tr { cursor:pointer; }
+  #plan-tl tbody tr:hover:hover { background:var(--hov-bg); }
+  #plan-tl tbody tr.sel.sel { background:var(--sel-bg); }
+  body.dark #plan-tl tbody tr.sel, body.dark #d-plan-tl tbody tr.sel { background:#333; }
+  select.st-sel { border:1px solid transparent; border-radius:6px; padding:3px 8px; font-size:12px; font-weight:600; max-width:170px; cursor:pointer; outline:none; -webkit-appearance:auto; appearance:auto; }
+  .st-otk { background:#f59e0b; color:#fff; }
+  body.dark .st-otk { background:#4a3208; color:#ffcc66; }
+  .st-shipped { background:#16a34a; color:#fff; }
+  body.dark .st-shipped { background:#1a3a20; color:#8ee0a0; }
+  .st-prod { background:#f9a8d4; color:#7a173e; }
+  body.dark .st-prod { background:#3a1a28; color:#ffcccc; }
+  .st-bron { background:#38bdf8; color:#083344; }
+  body.dark .st-bron { background:#16303a; color:#aaddff; }
+  .st-dev { background:#7c3aed; color:#fff; }
+  body.dark .st-dev { background:#2a2240; color:#ccc2ff; }
+  .st-none { background:var(--st-none-bg); color:var(--st-none-tx); }
+  .st-cancel { background:#dc2626; color:#fff; }
+  body.dark .st-cancel { background:#5a1a1a; color:#ff9999; }
+  #plan-items tbody tr:hover:hover { background:var(--hov-bg); }
+  #plan-tl thead th, #plan-items thead th { position:sticky; top:0; z-index:2; }
+  #plan-tl select.st-sel, #tl select.st-sel { padding:0 4px; max-width:190px; line-height:1; }
+  #tl td.cmt { max-width:260px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:default; }
+  .ms-chip { display:inline-block; padding:2px 10px; border-radius:6px; font-size:12px; font-weight:600; white-space:nowrap; }
+  .ms-miss { background:#dc2626; color:#fff; }
+  .ms-done-no { background:#dc2626; color:#fff; }
+  body.dark .ms-done-no { background:#7a1a1a; color:#ffbbbb; }
+  .ms-done-yes { background:#16a34a; color:#fff; }
+  body.dark .ms-done-yes { background:#1a5c2c; color:#a5e8b5; }
+  .ms-done-none { background:var(--st-none-bg); color:var(--st-none-tx); }
+  body.dark .ms-miss { background:#7a1a1a; color:#ffbbbb; }
+  .stats-group { border:1px solid var(--line); border-radius:8px; padding:8px 12px; margin-bottom:8px; }
+  .stats-row { display:flex; align-items:center; gap:8px; margin:3px 0; }
+  .stats-shifr { min-width:170px; font-size:13px; white-space:nowrap; }
+  .stats-bar-wrap { flex:1; height:14px; background:var(--st-none-bg); border-radius:4px; overflow:hidden; }
+  .stats-bar { display:block; height:100%; border-radius:4px; }
+  .stats-cnt { min-width:40px; text-align:right; font-size:13px; }
+  .stats-total { padding:2px 12px; border-radius:999px; color:#fff; font-weight:700; font-size:14px; }
+  #stats-flex { display:flex; gap:14px; align-items:flex-start; flex-wrap:wrap; }
+  #stats-pie { flex:0 0 auto; padding:8px; border:1px solid var(--line); border-radius:8px; text-align:center; }
+  #stats-pie svg path { cursor:pointer; transition:opacity .15s; }
+  #stats-pie svg path:hover { opacity:.8; }
+  #stats-pie .stats-pie-total { font-size:15px; font-weight:700; margin-top:2px; }
+  #stats-groups { flex:1 1 auto; display:flex; gap:8px; align-items:stretch; flex-wrap:wrap; }
+  #stats-groups .stats-group { flex:1 1 260px; min-width:250px; margin-bottom:0; }
+  body.dark #plan-tl tbody tr:hover, body.dark #plan-items tbody tr:hover { background:#1a1a1a; }
+  body.dark select.st-sel { border-color:#555; }
+  body.dark select.st-sel option { background:#2b2b2b; color:#e0e0e0; }
+  select.global-filter { border:1px solid var(--line); border-radius:6px; padding:4px 8px; font:inherit; background:var(--input-bg); color:var(--text); max-width:230px; cursor:pointer; outline:none; }
+  select.global-filter:focus { border-color:var(--accent); }
+  body.dark select.global-filter option { background:#2b2b2b; color:#e0e0e0; }
+  body.dark input[type=number]::-webkit-inner-spin-button,
+  body.dark input[type=number]::-webkit-outer-spin-button {
+    opacity: 1; filter: invert(1); background: #2b2b2b; border-left: 1px solid #4a4a4a;
+  }
+  .theme-btn { background:transparent; border:1px solid #475569; border-radius:8px; padding:4px 12px; font-size:14px; cursor:pointer; color:#94a3b8; }
+  .theme-btn:hover { background:#334155; }
+  /* навигация разделов: вкладки и кнопки (переключаются, вид хранится в localStorage) */
+  #nav { display:flex; gap:4px; align-items:center; margin:0 0 12px; }
+  #nav .tab, #nav .navbtn { border:1px solid var(--line); background:var(--input-bg); color:var(--muted); cursor:pointer; font:600 14px/1 inherit; padding:10px 18px; transition:background .15s,color .15s; }
+  #nav.tabs .tab { border-radius:9px 9px 0 0; }
+  #nav .tab.active { background:#475569; border-color:#475569; color:#fff; font-weight:700; }
+  body.dark #nav .tab.active { background:#777; border-color:#777; }
+  #nav.buttons .tab { border-radius:9px; }
+  #nav .tab:hover, #nav .navbtn:hover { background:var(--hov-bg); }
+  #nav-mode { margin-left:auto; }
+  .lbl-ske { background:transparent; color:var(--text); padding:2px 8px; border-radius:6px; font-weight:700; }
+  body.dark .lbl-ske { background:transparent; color:#ccc; }
+  .lbl-pr { background:transparent; color:var(--text); padding:2px 8px; border-radius:6px; font-weight:700; }
+  body.dark .lbl-pr { background:transparent; color:#ccc; }
+  body.dark button { background:#555; }
+  body.dark button:hover { background:#666; }
+  body.dark button:disabled { background:#404040; color:#666; }
+  #flash-bar { background:linear-gradient(90deg,#16a34a,#4ade80); }
+  body.dark #flash-bar { background:#e07b00; }
+  body.dark #tl tbody tr.sel { background:#333; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Учет клиентов → МойСклад</h1>
+  <button class="theme-btn" id="theme-toggle" title="переключить тему">🌙</button>
+</header>
+<main>
+  <nav id="nav" class="tabs">
+    <button class="tab active" data-page="tasks">Производственные задания</button>
+    <button class="tab" data-page="plan">План производства</button>
+    <button class="theme-btn" id="nav-mode" title="переключить вид разделов: вкладки / кнопки">⇄</button>
+  </nav>
+
+  <section id="page-tasks">
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <h2 style="margin:0">Задания <span class="hint" id="tl-count"></span></h2>
+      <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <label class="hint">статус:</label>
+        <select id="tl-filter" class="global-filter"></select>
+        <button id="btn-tlist" class="sec" style="padding:4px 12px">Обновить список</button>
+      </span>
+    </div>
+    <div id="tl-wrap" style="max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:0">
+      <table id="tl">
+        <thead><tr><th>ID</th><th>Номер задания</th><th>Заказчик</th><th>Статус</th><th>Комментарий</th><th>Отгрузить до</th><th>Состав задания (электроника)</th><th>Опросный лист</th><th>Мой склад</th><th>Завершено</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Операции</h2>
+    <div class="row" style="margin-bottom:10px">
+      <button id="btn-create">Создать/обновить задание в МойСклад</button>
+      <button id="btn-acclinked" class="sec" title="принять все привязанные изделия этого задания и их партии на склад готовой продукции">Принять связанные изделия</button>
+      <label class="rb" title="когда в МойСкладе у задания появится дата завершения производства — автоматически принять связанные изделия"><input type="checkbox" id="chk-autoacc">автоприёмка</label>
+    </div>
+    <div class="row" style="margin-bottom:10px">
+      <label>Комплектация:</label>
+      <input type="text" id="k-shifr" placeholder="шифр, напр. ДИЭ-М18-Т2" style="width:150px">
+      <input type="number" id="k-count" min="1" step="1" value="1" style="width:60px" title="количество (обязательно)">
+      <button id="btn-kompl" class="sec">Добавить</button>
+      <button id="btn-rmkompl" class="sec btn-danger" title="удалить ВСЕ позиции этого шифра из комплектации задания">Удалить</button>
+      <button id="btn-rmempty" class="sec btn-danger" title="удалить позиции с пустым шифром (битые ссылки)">Удалить пустые</button>
+      <label for="tid"><b>ID</b></label>
+      <input type="number" id="tid" min="1" step="1" placeholder="577" style="width:70px">
+      <button id="btn-load">Поиск</button>
+      <label for="cfgq"><b>№ задания</b></label>
+      <input type="number" id="cfgq" min="1" step="1" placeholder="1926" style="width:80px">
+      <button id="btn-findcfg">Поиск</button>
+      <label for="serq"><b>№ ПИП</b></label>
+      <input type="text" id="serq" placeholder="260277" style="width:80px">
+      <button id="btn-findser">Поиск</button>
+    </div>
+  </div>
+
+  <div class="card" id="task-card" style="display:none">
+    <h2>Задание №<span id="t-cfg"></span></h2>
+    <div class="row" style="margin-bottom:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 14px">
+      <div class="row" style="align-items:center;gap:4px 14px;flex-wrap:wrap">
+        <span id="t-status"></span>
+        <span><span class="lbl">Заказчик:</span> <span id="t-client"></span></span>
+        <span><span class="lbl">Отгрузить до:</span> <span id="t-ship"></span></span>
+        <span><span class="lbl">Комментарий:</span> <span id="t-coment"></span></span>
+      </div>
+      <button id="btn-ol" class="sec" style="padding:4px 12px">Просмотреть опросный лист</button>
+    </div>
+    <div class="summary" id="t-summary"></div>
+    <div class="row" style="margin-top:8px">
+      <button id="btn-view" class="sec" style="padding:4px 12px">Подробно (с номерами)</button>
+      <button id="btn-proliv" class="sec" style="padding:4px 12px">Найти/обновить проливную</button>
+    </div>
+    <table id="t-compact">
+      <thead><tr><th>Наименование</th><th>Шифр изделия</th><th style="text-align:right">Кол-во</th><th style="text-align:center">Принято</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div id="t-items-wrap" style="display:none;max-height:510px;overflow-y:auto;border:1px solid var(--line);border-radius:0">
+    <table id="t-items">
+      <thead><tr><th>#</th><th>Наименование</th><th>Шифр изделия</th><th>Серийный номер</th><th>Дата проливки</th><th>Проливная</th><th>Прошито</th><th>Этикетка</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    </div>
+  </div>
+  <div style="height:5px"></div>
+
+  <div class="card">
+    <h2>Диагностика / Программирование</h2>
+    <div class="row">
+      <span class="lbl lbl-ske">СКЭ-Modbus:</span>
+      <select id="mb-port" style="min-width:110px"></select>
+      <select id="mb-baud" style="min-width:80px"></select>
+      <input type="number" id="mb-addr" min="1" max="247" value="18" style="width:50px" title="адрес Modbus">
+      <button id="mb-btn" class="sec">Подключиться</button>
+      <span id="mb-txt" style="padding:3px 12px;border-radius:6px;font-weight:700;font-size:12px;background:#e2e8f0;color:#64748b">OFFLINE</span>
+      <span style="width:14px;border-left:2px solid var(--line);height:28px"></span>
+      <span class="lbl lbl-pr">ПР200:</span>
+      <select id="pr-port" style="min-width:110px"></select>
+      <button id="pr-btn" class="sec">Подключиться</button>
+      <span id="pr-txt" style="padding:3px 12px;border-radius:6px;font-weight:700;font-size:12px;background:#e2e8f0;color:#64748b">OFFLINE</span>
+      <span id="sel-pip" style="padding:3px 10px;border-radius:6px;font-weight:700;font-size:12px;background:var(--st-none-bg);color:var(--st-none-tx)">выбери ПИП</span>
+      <label class="rb"><input type="checkbox" id="pg-lm">л/мин</label>
+      <select id="pg-ver" class="versel">
+        <option value="061" selected>061</option>
+        <option value="065">065 (рев)</option>
+      </select>
+      <button id="pg-flash" class="sec">Загрузить в СКЭ</button>
+      <span id="flash-bar-wrap" style="display:none;position:relative;width:130px;height:20px;background:var(--st-none-bg);border-radius:6px;overflow:hidden;vertical-align:middle">
+        <span id="flash-bar" style="position:absolute;top:0;left:0;bottom:0;width:0%;transition:width .3s"></span>
+        <span id="flash-bar-txt" style="position:absolute;top:0;left:0;right:0;text-align:center;line-height:20px;font-size:11px;font-weight:700"></span>
+      </span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Печать этикеток (Brother P-touch)</h2>
+    <div class="row">
+      <label style="display:flex;align-items:center;gap:5px"><input type="checkbox" id="lb-ske" checked> СКЭ-01</label>
+      <label style="display:flex;align-items:center;gap:5px"><input type="checkbox" id="lb-die" checked> ДИЭ-М18</label>
+      <button id="btn-labels" class="sec">Печать</button>
+      <span style="width:16px"></span>
+      <input type="text" id="lb-custom" placeholder="произвольный №" style="width:130px">
+      <button id="btn-labels-custom" class="sec">Печать по №</button>
+      <span style="width:14px;border-left:2px solid var(--line);height:28px"></span>
+      <button id="prn-status" class="sec" style="font-size:13px;font-weight:600;min-width:160px" title="">…</button>
+    </div>
+  </div>
+
+  </section>
+
+  </section>
+
+  <section id="page-plan" style="display:none">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <h2 style="margin:0">План производства <span class="hint" id="plan-count"></span></h2>
+        <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <label class="hint">статус:</label>
+          <select id="plan-st-filter" class="global-filter">
+            <option value="active" selected>Активные</option>
+            <option value="all">Все</option>
+          </select>
+          <label class="hint">наименование:</label>
+          <select id="plan-name-filter" class="global-filter"></select>
+          <button id="btn-plan" class="sec" style="padding:4px 12px">Обновить</button>
+        </span>
+      </div>
+      <div id="plan-wrap" style="max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:0">
+        <table id="plan-tl">
+          <thead><tr><th>ID</th><th>Наименование</th><th>КД ID</th><th>Шифр изделия</th><th>Количество</th><th>Статус партии</th><th>Добавлено</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label>Партия датчиков:</label>
+        <select id="p-shifr" class="global-filter" title="номенклатура: Датчик, статус «Действует»"></select>
+        <input type="number" id="p-count" min="1" step="1" value="1" style="width:70px" title="количество изделий в новой партии">
+        <button id="btn-plan-add" class="sec">Создать</button>
+        <button id="btn-plan-acc" class="sec" title="принять все изделия выбранной партии на склад готовой продукции">Принять</button>
+        <button id="btn-plan-accfin" class="sec" title="принять изделия и завершить партию">Принять и завершить</button>
+        <button id="btn-plan-accfact" class="sec" title="принять непринятые изделия, дата приёмки = фактическая дата отгрузки по заданию">Принять по факт. отгрузке</button>
+        <button id="btn-plan-acccustom" class="sec" title="принять непринятые изделия с выбранной датой приёмки">Принять по дате</button>
+        <input type="date" id="p-accdate" style="width:140px" title="дата приёмки для кнопки «Принять по дате»">
+        <button id="btn-plan-unacc" class="sec btn-danger" title="вернуть принятые изделия партии в план производства, очистить дату приёмки">Отменить приёмку</button>
+        <button id="btn-plan-del" class="sec btn-danger" title="удалить выбранную партию (выделенную в списке)">Удалить</button>
+      </div>
+    </div>
+    <div class="card" id="plan-items-card" style="display:none">
+      <h2 style="margin:0">Содержимое партии <span class="hint" id="plan-items-title"></span></h2>
+      <div id="plan-items-wrap" style="max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:0">
+        <table id="plan-items">
+          <thead><tr><th>ID</th><th>Шифр изделия</th><th>Номер счёта (авто)</th><th>Статус</th><th>Наименование</th><th>Отчётный период</th><th>Дата приёмки</th><th>Дата отгрузки</th><th>Факт. отгрузка</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card" id="plan-stats-card">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px;flex-wrap:wrap">
+        <h2 style="margin:0">Статистика приёмки <span class="hint" id="stats-period"></span></h2>
+        <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+          <button id="stats-prev" class="sec" style="padding:3px 10px" title="предыдущий месяц">&#9668;</button>
+          <span id="stats-month" class="lbl-ske" style="min-width:130px;text-align:center"></span>
+          <button id="stats-next" class="sec" style="padding:3px 10px" title="следующий месяц">&#9658;</button>
+          <button id="stats-prev-y" class="sec" style="padding:3px 10px" title="предыдущий год">&#9668;</button>
+          <span id="stats-year" class="lbl-ske" style="min-width:60px;text-align:center"></span>
+          <button id="stats-next-y" class="sec" style="padding:3px 10px" title="следующий год">&#9658;</button>
+          <span style="width:10px"></span>
+          <button id="stats-monthstart" class="sec" style="padding:3px 12px">Месяц</button>
+          <button id="stats-yearstart" class="sec" style="padding:3px 12px">Год</button>
+          <label class="rb" title="показывать группу ПИП в статистике"><input type="checkbox" id="stats-pip">ПИП</label>
+        </span>
+      </div>
+      <div id="stats-body"></div>
+    </div>
+  </section>
+
+  <div class="card">
+    <h2>Журнал <button id="btn-clear-log" class="sec" style="float:right;padding:3px 12px;font-size:12px">Очистить</button></h2>
+    <div id="status-line" class="hint">Готов к работе</div>
+    <pre id="log"></pre>
+    <div id="float-tip"></div>
+  </div>
+
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const logEl = $("#log"), statusEl = $("#status-line");
+
+// section navigation: two visual modes (tabs / buttons), both persisted
+(function() {
+  const nav = $("#nav");
+  const applyMode = (mode) => {
+    nav.className = mode;
+    localStorage.setItem("navmode", mode);
+    $("#nav-mode").title = "вид разделов: " + (mode === "tabs" ? "вкладки" : "кнопки") + " (нажми для переключения)";
+  };
+  $("#nav-mode").onclick = () => applyMode(nav.className === "tabs" ? "buttons" : "tabs");
+  nav.querySelectorAll(".tab").forEach(t => {
+    t.onclick = () => {
+      nav.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+      t.classList.add("active");
+      document.querySelectorAll("main > section").forEach(s => { s.style.display = (s.id === "page-" + t.dataset.page) ? "" : "none"; });
+      localStorage.setItem("page", t.dataset.page);
+      if (t.dataset.page === "plan") { planView.load(); loadStats(); }
+    };
+  });
+  applyMode(localStorage.getItem("navmode") === "buttons" ? "buttons" : "tabs");
+  const saved = localStorage.getItem("page");
+  if (saved === "plan" || saved === "debug") nav.querySelector('.tab[data-page="plan"]').click();
+})();
+
+// production plan tab: active VEP / cable / sensor batches from qdfMain
+// batch statuses for the per-row dropdown (like the task list)
+const PLAN_ST = ["", "1_Подготовка к производству", "2_В производстве", "2.1_Приостановлено", "3_На приемке", "4_Завершено", "5_Отменен", "7_Заказано у поставщика"];
+function planStatusCls(s) {
+  if (/Подготовка/.test(s)) return "st-dev";
+  if (/Приостановлено/.test(s)) return "st-bron";
+  if (/производстве/.test(s)) return "st-prod";
+  if (/приемке/.test(s)) return "st-otk";
+  if (/Завершено/.test(s)) return "st-shipped";
+  if (/Отменен/.test(s)) return "st-cancel";
+  return "st-none";
+}
+function planStatusSel(it) {
+  const cur = it.status || "";
+  let opts = "";
+  if (cur && !PLAN_ST.includes(cur)) opts += `<option selected disabled>${esc(cur)}</option>`;
+  opts += PLAN_ST.map(s => `<option value="${esc(s)}" ${s === cur ? "selected" : ""}>${esc(s || "—")}</option>`).join("");
+  return `<select class="st-sel ${planStatusCls(cur)}" data-pid="${it.id}">${opts}</select>`;
+}
+// one view = one tab ("План производства" / "Отладка"); P is the id prefix ("" / "d-")
+function makePlanView(P, title) {
+  const el = (id) => document.getElementById(P + id);
+  let batches = [], sel = null, fst = "active", fname = "";
+  function renderList() {
+    const tb = el("plan-tl").querySelector("tbody"); tb.innerHTML = "";
+    const issue = el("plan-issue-filter") ? el("plan-issue-filter").value : "";
+    const shown = batches.filter(b => {
+      if (fst === "active" && b.status === "4_Завершено") return false;
+      if (fname && b.name !== fname) return false;
+      if (issue === "empty" && b.items > 0) return false;
+      if (issue === "noqc" && b.qc) return false;
+      if (issue === "planitems" && !(b.plancnt > 0)) return false;
+      return true;
+    });
+    shown.forEach(it => {
+      const tr = document.createElement("tr");
+      tr.dataset.id = it.id;
+      const qcCell = el("plan-issue-filter") ? `<td>${esc(it.qc || "—")}</td>` : "";
+      tr.innerHTML = `<td>${it.id}</td><td>${esc(it.name)}</td><td>${esc(it.kd || "—")}</td><td>${esc(it.shifr)}</td><td>${it.cnt}</td><td onclick="event.stopPropagation()">${planStatusSel(it)}</td>${qcCell}<td>${esc(it.add || "—")}</td>`;
+      tr.onclick = () => loadItems(it);
+      tb.appendChild(tr);
+    });
+    el("plan-tl").querySelectorAll("select.st-sel").forEach(s2 => {
+      s2.onclick = (e) => e.stopPropagation();
+      s2.onchange = async (e) => {
+        e.stopPropagation();
+        const id = parseInt(s2.dataset.pid, 10);
+        const status = s2.value;
+        setStatus(`Смена статуса партии ${id} -> ${status || "—"}...`);
+        try {
+          const d = await call("/api/planstatus", { id, status });
+          if (!d.ok) throw new Error(d.error || "ошибка");
+          appendLog(`[${title}] Статус партии ${id} изменён на «${status || "—"}»`, true);
+          setStatus("Статус партии обновлён", "status-ok");
+          const b = batches.find(x => x.id === id);
+          if (b) b.status = status;
+          renderList();
+        } catch (err) {
+          appendLog("Статус партии не изменён: " + err.message, false);
+          setStatus("Ошибка смены статуса", "status-err");
+          renderList();
+        }
+      };
+    });
+    el("plan-count").textContent = `(${shown.length} из ${batches.length}, фильтр «${fst === "active" ? "Активные" : "Все"}»)`;
+  }
+  function refreshNameFilter() {
+    const s2 = el("plan-name-filter");
+    const names = [...new Set(batches.map(b => b.name))];
+    const cur = s2.value;
+    s2.innerHTML = `<option value="">все</option>` + names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+    if (names.includes(cur)) s2.value = cur; else fname = "";
+  }
+  async function load() {
+    setStatus(`Загрузка (${title})...`);
+    try {
+      const d = await call("/api/plan?all=1");
+      if (!d.ok) throw new Error(d.error || "ошибка SQL");
+      batches = d.items;
+      refreshNameFilter();
+      renderList();
+      setStatus(`${title}: загружено`, "status-ok");
+      loadShifrs();
+    } catch (e) {
+      appendLog(`${title}: ` + e.message, false);
+      setStatus("Ошибка загрузки", "status-err");
+    }
+  }
+  async function loadShifrs() {
+    try {
+      const d = await call("/api/planshifrs");
+      if (!d.ok) return;
+      const s2 = el("p-shifr");
+      const cur = s2.value;
+      s2.innerHTML = d.items.map(i => `<option value="${esc(i.shifr)}">${esc(i.shifr)}</option>`).join("");
+      if (cur) s2.value = cur;
+    } catch (e) {}
+  }
+  async function loadItems(batch) {
+    sel = batch;
+    el("plan-tl").querySelectorAll("tbody tr").forEach(r => r.classList.remove("sel"));
+    const row = el("plan-tl").querySelector(`tbody tr[data-id="${batch.id}"]`);
+    if (row) row.classList.add("sel");
+    el("plan-items-card").style.display = "";
+    el("plan-items-title").textContent = `— ${batch.shifr} ${String.fromCharCode(215)}${batch.cnt} (партия ${batch.id})`;
+    const tb = el("plan-items").querySelector("tbody"); tb.innerHTML = "";
+    setStatus(`Загрузка содержимого партии ${batch.id}...`);
+    try {
+      const d = await call("/api/plan/" + batch.id);
+      if (!d.ok) throw new Error(d.error || "ошибка SQL");
+      d.items.forEach(it => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${it.id}</td><td>${esc(it.shifr || "—")}</td><td>${esc(it.inv || "—")}</td><td>${esc(it.status || "—")}</td><td>${esc(it.name || "—")}</td><td>${esc(it.period || "—")}</td><td>${esc(it.acc || "—")}</td><td>${esc(it.ship || "—")}</td><td>${esc(it.fact || "—")}</td>`;
+        tb.appendChild(tr);
+      });
+      setStatus(`Партия ${batch.id}: ${d.items.length} поз.`, "status-ok");
+    } catch (e) {
+      appendLog("Содержимое партии: " + e.message, false);
+      setStatus("Ошибка загрузки партии", "status-err");
+    }
+  }
+  async function accept(finish, date) {
+    if (!sel) { setStatus("Сначала выбери партию в списке", "status-err"); return; }
+    setStatus(`Приём партии ${sel.id} (${sel.shifr} ×${sel.cnt})...`);
+    try {
+      const payload = { id: sel.id, finish };
+    const debugView = !!el("plan-issue-filter");
+    if (date) {
+      payload.date = date;
+      // debug tab (or explicit forced run): overwrite accept dates even of accepted items
+      if (debugView) payload.force = true;
+    }
+    if (debugView) payload.silent = true; // no UserName='webapp' traces in debug
+    const d = await call("/api/planaccept", payload);
+      if (!d.ok) throw new Error(d.error || "ошибка");
+      const skipNote = d.total > d.items ? `, ${d.total - d.items} уже были приняты (дата приёмки не тронута)` : "";
+      appendLog(`[${title}] Партия ${sel.id} (${sel.shifr}) принята: ${d.items} изд. на склад ГП${finish ? ", партия завершена" : ""}${skipNote}`, true);
+      setStatus(`Партия ${sel.id} принята (${d.items} изд.)`, "status-ok");
+      sel = null;
+      el("plan-items-card").style.display = "none";
+      await load();
+    } catch (e) {
+      appendLog("Партия не принята: " + e.message, false);
+      setStatus("Ошибка приёмки партии", "status-err");
+    }
+  }
+  el("plan-st-filter").onchange = () => { fst = el("plan-st-filter").value; renderList(); };
+  el("plan-name-filter").onchange = () => { fname = el("plan-name-filter").value; renderList(); };
+  if (el("plan-issue-filter")) el("plan-issue-filter").onchange = () => renderList();
+  el("btn-plan").onclick = () => withBusy(el("btn-plan"), load);
+  el("btn-plan-add").onclick = () => withBusy(el("btn-plan-add"), async () => {
+    const shifr = el("p-shifr").value;
+    const cnt = parseInt(el("p-count").value, 10);
+    if (!shifr) { setStatus("Выбери шифр изделия", "status-err"); return; }
+    if (!cnt || cnt < 1) { setStatus("Количество должно быть ≥ 1", "status-err"); return; }
+    setStatus(`Создание партии: ${shifr} ×${cnt}...`);
+    try {
+      const d = await call("/api/planadd", { shifr, count: cnt });
+      if (!d.ok) throw new Error(d.error || "ошибка");
+      appendLog(`[${title}] Создана партия ${d.id}: ${shifr} ×${cnt}`, true);
+      setStatus(`Партия ${d.id} создана`, "status-ok");
+      await load();
+    } catch (e) {
+      appendLog("Партия не создана: " + e.message, false);
+      setStatus("Ошибка создания партии", "status-err");
+    }
+  });
+  el("btn-plan-acc").onclick = () => withBusy(el("btn-plan-acc"), () => accept(false));
+  el("btn-plan-accfin").onclick = () => withBusy(el("btn-plan-accfin"), () => accept(true));
+  el("btn-plan-accfact").onclick = () => withBusy(el("btn-plan-accfact"), () => accept(false, "fact"));
+  el("btn-plan-acccustom").onclick = () => withBusy(el("btn-plan-acccustom"), async () => {
+    const dt = el("p-accdate").value;
+    if (!dt) { setStatus("Выбери дату приёмки в календаре", "status-err"); return; }
+    await accept(false, dt);
+  });
+  el("btn-plan-unacc").onclick = () => withBusy(el("btn-plan-unacc"), async () => {
+    if (!sel) { setStatus("Сначала выбери партию в списке", "status-err"); return; }
+    if (!confirm(`Отменить приёмку партии ${sel.id} (${sel.shifr} ×${sel.cnt})?\nПринятые изделия вернутся в план производства, дата приёмки партии будет очищена.`)) return;
+    setStatus(`Отмена приёмки партии ${sel.id}...`);
+    try {
+      const d = await call("/api/planunaccept", { id: sel.id, silent: !!el("plan-issue-filter") });
+      if (!d.ok) throw new Error(d.error || "ошибка");
+      appendLog(`[${title}] Приёмка партии ${sel.id} (${sel.shifr}) отменена: ${d.items} изд. возвращены в план производства`, true);
+      setStatus(`Приёмка партии ${sel.id} отменена`, "status-ok");
+      sel = null;
+      el("plan-items-card").style.display = "none";
+      await load();
+    } catch (e) {
+      appendLog("Отмена приёмки не выполнена: " + e.message, false);
+      setStatus("Ошибка отмены приёмки", "status-err");
+    }
+  });
+  if (el("btn-plan-fixperiod")) el("btn-plan-fixperiod").onclick = () => withBusy(el("btn-plan-fixperiod"), async () => {
+    if (!sel) { setStatus("Сначала выбери партию в списке", "status-err"); return; }
+    if (!confirm(`Починить отчётный период партии ${sel.id} (${sel.shifr})?
+У всех принятых изделий отчётный период будет принудительно приравнен дате приёмки.`)) return;
+    setStatus(`Починка отчётного периода партии ${sel.id}...`);
+    try {
+      const d = await call("/api/planfixperiod", { id: sel.id });
+      if (!d.ok) throw new Error(d.error || "ошибка");
+      appendLog(`[${title}] Партия ${sel.id}: отчётный период исправлен у ${d.items} изд. (= дата приёмки)`, true);
+      setStatus(`Отчётный период исправлен (${d.items} изд.)`, "status-ok");
+      if (sel) await loadItems(sel);
+    } catch (e) {
+      appendLog("Починка отчётного периода не выполнена: " + e.message, false);
+      setStatus("Ошибка починки отчётного периода", "status-err");
+    }
+  });
+  el("btn-plan-del").onclick = () => withBusy(el("btn-plan-del"), async () => {
+    if (!sel) { setStatus("Сначала выбери партию в списке", "status-err"); return; }
+    if (!confirm(`Удалить партию ${sel.id} (${sel.shifr} ×${sel.cnt})?\nБудут удалены все её позиции. Действие необратимо.`)) return;
+    setStatus(`Удаление партии ${sel.id}...`);
+    try {
+      const d = await call("/api/plandel", { id: sel.id, force: !!el("plan-issue-filter") });
+      if (!d.ok) throw new Error(d.error || "ошибка");
+      appendLog(`[${title}] Партия ${sel.id} (${sel.shifr}) удалена`, true);
+      setStatus(`Партия ${sel.id} удалена`, "status-ok");
+      sel = null;
+      el("plan-items-card").style.display = "none";
+      await load();
+    } catch (e) {
+      appendLog("Партия не удалена: " + e.message, false);
+      setStatus("Ошибка удаления партии", "status-err");
+    }
+  });
+  return { load, loadShifrs };
+}
+const planView = makePlanView("", "План производства");
+// --- production stats (acceptance) ---
+const STATS_GROUPS_BASE = [
+  { name: "Датчик", color: "#2563eb", dark: "#3b6fd4" },
+  { name: "Кабель соединительный", color: "#16a34a", dark: "#3d8f57" },
+  { name: "Вторичный электронный прибор", color: "#d97706", dark: "#b47a1f" },
+  { name: "Первичный измерительный преобразователь", color: "#7c3aed", dark: "#8266d4" },
+];
+const statsGroups = () => STATS_GROUPS_BASE.filter((g, i) => i < 3 || $("#stats-pip").checked);
+let statsMode = "month"; // month | monthstart | year | yearstart
+let statsMonth = null;   // Date of the 1st of displayed month
+let statsYear = null;    // displayed year for year mode
+let statsDrill = null;   // null = pie by groups; group name = pie by shifr of that group
+function fmtD(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+const MONTHS_RU = ["январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь"];
+function statsRange() {
+  const now = new Date();
+  if (!statsMonth) statsMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  if (statsMode === "month") {
+    const from = statsMonth;
+    const to = new Date(from.getFullYear(), from.getMonth() + 1, 1);
+    return { from, to };
+  }
+  if (statsMode === "monthstart") {
+    const from = new Date(now.getFullYear(), now.getMonth(), 1);
+    return { from, to: now };
+  }
+  if (statsMode === "year") {
+    const y = statsYear || now.getFullYear();
+    const from = new Date(y, 0, 1);
+    const to = new Date(y + 1, 0, 1);
+    return { from, to };
+  }
+  return { from: new Date(now.getFullYear(), 0, 1), to: now };
+}
+function statsLabel(r) {
+  const m = MONTHS_RU[statsMonth.getMonth()];
+  const y = statsMonth.getFullYear();
+  if (statsMode === "month") return `${m.charAt(0).toUpperCase() + m.slice(1)} ${y}`;
+  if (statsMode === "monthstart") return `Месяц`;
+  if (statsMode === "year") return `Год ${statsYear || y}`;
+  return `Год ${y}`;
+}
+async function loadStats() {
+  const r = statsRange();
+  $("#stats-month").textContent = statsLabel(r);
+  $("#stats-year").textContent = (statsMode === "year" ? statsYear : new Date().getFullYear()) || new Date().getFullYear();
+  $("#stats-period").textContent = `(${fmtD(r.from)} — ${fmtD(new Date(r.to.getTime() - 1))})`;
+  const body = $("#stats-body");
+  body.innerHTML = "<p class='hint'>Загрузка…</p>";
+  try {
+    const pip = $("#stats-pip").checked ? "&pip=1" : "";
+    const d = await call(`/api/planstats?from=${fmtD(r.from)}&to=${fmtD(r.to)}${pip}`);
+    if (!d.ok) throw new Error(d.error || "ошибка SQL");
+    const isDark = document.body.classList.contains("dark");
+    const byGroup = new Map(statsGroups().map(g => [g.name, []]));
+    let maxCnt = 1;
+    d.items.forEach(it => {
+      if (byGroup.has(it.name)) { byGroup.get(it.name).push(it); if (it.cnt > maxCnt) maxCnt = it.cnt; }
+    });
+    // pie (donut): groups level, or shifr level when drilled in
+    const segsData = [];
+    if (statsDrill) {
+      const g = statsGroups().find(x => x.name === statsDrill);
+      const rows = byGroup.get(statsDrill) || [];
+      const base = isDark ? g.dark : g.color;
+      const hsl = base.match(/^#(..)(..)(..)$/);
+      let h = 0, s = 0, l = 0;
+      if (hsl) {
+        const rf = parseInt(hsl[1], 16) / 255, gf = parseInt(hsl[2], 16) / 255, bf = parseInt(hsl[3], 16) / 255;
+        const mx = Math.max(rf, gf, bf), mn = Math.min(rf, gf, bf);
+        l = (mx + mn) / 2; s = mx === mn ? 0 : (mx - mn) / (1 - Math.abs(2 * l - 1));
+        h = mx === rf ? 60 * (((gf - bf) / (mx - mn)) % 6) : mx === gf ? 60 * ((bf - rf) / (mx - mn) + 2) : 60 * ((rf - gf) / (mx - mn) + 4);
+        if (h < 0) h += 360;
+      }
+      rows.forEach((x, i) => {
+        const li = Math.max(22, Math.min(78, Math.round(l + (i % 2 ? 1 : -1) * 9 * Math.ceil((i + 1) / 2))));
+        segsData.push({ color: `hsl(${Math.round(h)},55%,${li}%)`, label: x.shifr || "—", cnt: x.cnt, drillBack: true });
+      });
+    } else {
+      statsGroups().forEach(g => {
+        const cnt = byGroup.get(g.name).reduce((s, x) => s + x.cnt, 0);
+        segsData.push({ color: isDark ? g.dark : g.color, label: g.name, cnt, drillTo: g.name });
+      });
+    }
+    const grand = segsData.reduce((s, x) => s + x.cnt, 0);
+    let pieHtml = "";
+    if (grand > 0) {
+      const R = 62, C = 80, r = 34;
+      let a0 = -Math.PI / 2;
+      const segs = segsData.filter(x => x.cnt > 0).map(x => {
+        const a1 = a0 + x.cnt / grand * 2 * Math.PI;
+        const large = (a1 - a0) > Math.PI ? 1 : 0;
+        const p = (a, rad) => (C + rad * Math.cos(a)).toFixed(2) + " " + (C + rad * Math.sin(a)).toFixed(2);
+        const dPath = `M ${p(a0, R)} A ${R} ${R} 0 ${large} 1 ${p(a1, R)} L ${p(a1, r)} A ${r} ${r} 0 ${large} 0 ${p(a0, r)} Z`;
+        const seg = { path: dPath, color: x.color, label: x.label, cnt: x.cnt, pct: Math.round(x.cnt / grand * 1000) / 10, drillTo: x.drillTo, drillBack: x.drillBack };
+        a0 = a1;
+        return seg;
+      });
+      const backBtn = statsDrill ? `<div class="hint" style="margin-top:2px"><a href="#" id="stats-drill-back">&larr; по наименованиям</a></div>` : "";
+      pieHtml = `<svg width="160" height="160" viewBox="0 0 160 160">` + segs.map((s, i) =>
+        `<path id="stats-seg-${i}" d="${s.path}" fill="${s.color}" stroke="var(--card)" stroke-width="2"></path>`).join("") + `</svg>
+        <div class="stats-pie-total">Всего: ${grand}</div>${backBtn}`;
+      body.innerHTML = `<div id="stats-flex"><div id="stats-groups"></div><div id="stats-pie">${pieHtml}</div></div>`;
+      segs.forEach((s, i) => {
+        const el = document.getElementById("stats-seg-" + i);
+        if (!el) return;
+        bindTip(el, `<b>${esc(s.label)}</b>\nПринято: <b>${s.cnt}</b> шт\nДоля: <b>${s.pct}%</b>${s.drillTo ? "\nКлик — по шифрам" : "\nКлик — назад"}${statsDrill ? "\n(" + esc(statsDrill) + ")" : ""}`);
+        el.onclick = () => { statsDrill = s.drillBack ? null : s.drillTo; loadStats(); };
+      });
+      const back = document.getElementById("stats-drill-back");
+      if (back) back.onclick = (e) => { e.preventDefault(); statsDrill = null; loadStats(); };
+    } else {
+      const backBtn = statsDrill ? `<div><a href="#" id="stats-drill-back">&larr; по наименованиям</a></div>` : "";
+      body.innerHTML = `<div id="stats-flex"><div id="stats-groups"></div><div id="stats-pie"><p class="hint">нет данных за период</p>${backBtn}</div></div>`;
+      const back2 = document.getElementById("stats-drill-back");
+      if (back2) back2.onclick = (e) => { e.preventDefault(); statsDrill = null; loadStats(); };
+    }
+    const groupsEl = document.getElementById("stats-groups");
+    groupsEl.innerHTML = statsGroups().map(g => {
+      const rows = byGroup.get(g.name);
+      const total = rows.reduce((s, x) => s + x.cnt, 0);
+      const col = isDark ? g.dark : g.color;
+      const shifrRows = rows.length
+        ? rows.map(x => `<div class="stats-row">
+            <span class="stats-shifr">${esc(x.shifr || "—")}</span>
+            <span class="stats-bar-wrap"><span class="stats-bar" style="width:${Math.max(2, Math.round(x.cnt / maxCnt * 100))}%;background:${col}"></span></span>
+            <b class="stats-cnt">${x.cnt}</b>
+          </div>`).join("")
+        : "<p class='hint' style='margin:4px 0'>нет данных за период</p>";
+      return `<div class="stats-group">
+        <div class="row" style="justify-content:space-between;margin-bottom:4px">
+          <b>${esc(g.name)}</b>
+          <span class="stats-total" style="background:${col}">${total}</span>
+        </div>
+        ${shifrRows}
+      </div>`;
+    }).join("");
+  } catch (e) {
+    body.innerHTML = "<p class='hint'>Ошибка: " + esc(e.message) + "</p>";
+  }
+}
+$("#stats-prev").onclick = () => {
+  if (!statsMonth) statsMonth = new Date();
+  statsMonth = new Date(statsMonth.getFullYear(), statsMonth.getMonth() - 1, 1);
+  statsMode = "month";
+  loadStats();
+};
+$("#stats-next").onclick = () => {
+  if (!statsMonth) statsMonth = new Date();
+  statsMonth = new Date(statsMonth.getFullYear(), statsMonth.getMonth() + 1, 1);
+  statsMode = "month";
+  loadStats();
+};
+$("#stats-monthstart").onclick = () => { statsMode = "monthstart"; statsMonth = null; loadStats(); };
+$("#stats-yearstart").onclick = () => { statsMode = "year"; statsYear = new Date().getFullYear(); loadStats(); };
+$("#stats-prev-y").onclick = () => { statsMode = "year"; statsYear = (statsYear || new Date().getFullYear()) - 1; loadStats(); };
+$("#stats-next-y").onclick = () => { statsMode = "year"; statsYear = (statsYear || new Date().getFullYear()) + 1; loadStats(); };
+$("#stats-pip").onchange = () => { localStorage.setItem("statsPip", $("#stats-pip").checked ? "1" : "0"); statsDrill = null; loadStats(); };
+if (localStorage.getItem("statsPip") === "1") $("#stats-pip").checked = true;
+
+$("#btn-plan").onclick = () => withBusy($("#btn-plan"), loadPlan);
+
+// theme toggle (persisted in localStorage)
+(function() {
+  const btn = $("#theme-toggle");
+  const apply = (dark) => {
+    document.body.classList.toggle("dark", dark);
+    btn.textContent = dark ? "☀️" : "🌙";
+    localStorage.setItem("theme", dark ? "dark" : "light");
+  };
+  btn.onclick = () => apply(!document.body.classList.contains("dark"));
+  apply(localStorage.getItem("theme") === "dark");
+})();
+
+function setStatus(text, cls) { statusEl.textContent = text; statusEl.className = cls || "hint"; }
+function logTagFor(text) {
+  const t = text || "";
+  if (/moysklad\.ru|МойСклад|MODE:|CREATED|productiontask/i.test(t)) return "moysklad";
+  if (/проливн/i.test(t)) return "proliv";
+  if (/этикет|[Ll]abel|Brother|лент/i.test(t)) return "pechat";
+  if (/прошив|flash|загруз. в СКЭ|репликатор/i.test(t)) return "flash";
+  if (/парти[ия]|план производства/i.test(t)) return "plan";
+  if (/приемк|приняты|принято|Автоприёмка/i.test(t)) return "priyomka";
+  if (/задан|статус|комплектаци|серийник/i.test(t)) return "tasks";
+  return "app";
+}
+function appendLog(text, ok, tag, uiText) {
+  const ts = new Date().toLocaleTimeString("ru-RU", { hour12: false });
+  const prefix = ok === undefined ? "" : (ok ? "✓ " : "✗ ");
+  const shown = uiText !== undefined ? uiText : text;
+  logEl.textContent += (logEl.textContent ? "\n" : "") + `[${ts}] ${prefix}${shown}`;
+  logEl.scrollTop = logEl.scrollHeight;
+  // persist FULL text to disk (fire-and-forget); [tag] after timestamp eases grep/filter
+  const diskLine = `[${ts}] ${prefix}${text}`.split("\n").map((l, i) => i === 0 ? l : "    " + l).join("\n");
+  fetch("/api/log", {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+    body: JSON.stringify({ line: diskLine, tag: tag || logTagFor(text) })
+  }).catch(() => {});
+}
+// trim noisy MoySklad script output for the on-screen journal: drop PAYLOAD/JSON dumps
+function filterOpOutput(text) {
+  const out = [];
+  let inPayload = false;
+  for (const raw of String(text).split("\n")) {
+    const l = raw.trim();
+    if (l.startsWith("PAYLOAD:")) { inPayload = true; continue; }
+    if (inPayload) {
+      if (l === "}") { inPayload = false; }
+      continue;
+    }
+    if (l.startsWith("{") || l.startsWith("}") || l.startsWith("[") || l.startsWith("]")) continue;
+    if (l.startsWith('"')) continue;
+    if (raw.startsWith("  ") && !/WARN|ERROR/.test(l)) continue; // OL builder chatter
+    out.push(raw);
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+async function getId() {
+  const v = parseInt($("#tid").value, 10);
+  if (!v || v < 1) { setStatus("Укажите номер задания или серийный №ПИП", "status-err"); return null; }
+  return v;
+}
+async function call(url, body) {
+  const opt = body ? { method:"POST", headers:{"Content-Type":"application/json; charset=utf-8"}, body: JSON.stringify(body) } : {};
+  const r = await fetch(url, opt);
+  return await r.json();
+}
+async function withBusy(btn, fn) {
+  const old = btn.textContent; btn.disabled = true;
+  try { await fn(); }
+  catch (e) {
+    if (String(e).includes("Failed to fetch")) {
+      appendLog("Сервер недоступен (127.0.0.1:8087).\nЗапусти его двойным кликом по start.cmd в папке webapp и повтори.", false);
+      setStatus("Сервер не запущен", "status-err");
+    } else { appendLog(String(e), false); setStatus("Ошибка запроса: " + e, "status-err"); }
+  }
+  btn.disabled = false; btn.textContent = old;
+}
+
+function statusChipHtml(st) {
+  const cls = /разработк/i.test(st) ? "st-dev" : /отк/i.test(st) ? "st-otk" : /отгруж/i.test(st) ? "st-shipped" : /производств/i.test(st) ? "st-prod" : /бронь/i.test(st) ? "st-bron" : "st-none";
+  return `<span class="st-chip ${cls}">${esc(st)}</span>`;
+}
+function statusCls(st) {
+  return /разработк/i.test(st) ? "st-dev" : /отк/i.test(st) ? "st-otk" : /отгруж/i.test(st) ? "st-shipped" : /производств/i.test(st) ? "st-prod" : /бронь/i.test(st) ? "st-bron" : "st-none";
+}
+
+async function loadTask(id) {
+  setStatus("Загрузка данных из SQL...");
+  const d = await call("/api/task/" + id);
+  if (!d.ok) { appendLog(d.error || "не найдено", false); setStatus("Задание не найдено", "status-err"); return; }
+  const h = d.header;
+  $("#task-card").style.display = "";
+  $("#t-cfg").textContent = h.cfg;
+  $("#t-client").textContent = h.client;
+  $("#t-coment").textContent = h.coment || "—";
+  $("#t-ship").textContent = h.ship || "—";
+  $("#t-status").innerHTML = statusChipHtml(h.status || "—");
+  const tb = $("#t-items tbody"); tb.innerHTML = "";
+  // serial-less items are grouped by name+shifr with a count, serialied items stay individual
+  const rows = [];
+  const groups = new Map();
+  d.items.forEach(it => {
+    if (it.serial) {
+      rows.push({ type: "item", it });
+    } else {
+      const key = (it.shifr || "") + "|" + it.name;
+      if (!groups.has(key)) {
+        const g = { type: "group", name: it.name, shifr: it.shifr, vep: it.vep, ks: it.ks, cnt: 0 };
+        groups.set(key, g);
+        rows.push(g);
+      }
+      groups.get(key).cnt++;
+    }
+  });
+  let rowIdx = 1;
+  rows.forEach(r => {
+    const tr = document.createElement("tr");
+    if (r.type === "item") {
+      const it = r.it;
+      const isPip = /Первичный измерительный преобразователь/i.test(it.name);
+      let prlView = "";
+      if (isPip && it.serial) {
+        // шифр с "R"/"R2" => у прибора есть проливная обратного хода ("обратное" в имени файла)
+        if (/R/i.test(it.shifr || "")) {
+          prlView = `<span class="prl-btn" id="proliv-${esc(it.serial)}">&#128196; файл</span> <span class="prl-btn" id="prolivrev-${esc(it.serial)}" style="display:none">&#128196; обратная</span>`;
+        } else {
+          prlView = `<span class="prl-btn" id="proliv-${esc(it.serial)}">&#128196; файл</span>`;
+        }
+      }
+      const lbl = it.serial ? `<input type="checkbox" class="lbl-cb" data-ser="${esc(it.serial)}">` : "";
+      const fl = it.serial ? `<input type="checkbox" class="fl-cb" data-ser="${esc(it.serial)}">` : "";
+      tr.innerHTML = `<td>${rowIdx++}</td><td>${esc(it.name)}</td><td>${esc(it.shifr)}${it.vep||it.ks?' <span class="badge">'+(it.vep?'ВЭП':'КС')+'</span>':''}</td><td>${esc(it.serial)}</td><td>${esc(it.dctl || "")}</td><td>${prlView}</td><td style="text-align:center" onclick="event.stopPropagation()">${fl}</td><td style="text-align:center" onclick="event.stopPropagation()">${lbl}</td>`;
+    } else {
+      tr.innerHTML = `<td></td><td>${esc(r.name)} <b>&times;${r.cnt}</b></td><td>${esc(r.shifr)}${r.vep||r.ks?' <span class="badge">'+(r.vep?'ВЭП':'КС')+'</span>':''}</td><td>без номера</td><td></td><td></td><td></td><td></td>`;
+    }
+    tb.appendChild(tr);
+  });
+  // row selection updates programming panel
+  updateSelPipLabel();
+  curPipSerials = d.items.filter(it => /Первичный измерительный преобразователь/i.test(it.name) && it.serial).map(it => it.serial);
+  pipShifrMap.clear();
+  d.items.forEach(it => { if (it.serial) pipShifrMap.set(it.serial, it.shifr || ""); });
+  curPipSerials.forEach(fillProlivFromCache);
+  // compact grouped view: name+shifr -> count, order of first appearance
+  const tbC = $("#t-compact tbody"); tbC.innerHTML = "";
+  const seen = new Map();
+  d.items.forEach(it => {
+    const key = it.shifr || ("(" + it.name + ")");
+    const name = it.shifr ? it.name : "—";
+    if (!seen.has(key)) seen.set(key, { name, shifr: it.shifr, vep: it.vep, ks: it.ks, cnt: 0, acc: 0, bound: 0 });
+    const g = seen.get(key);
+    g.cnt++;
+    if (it.bound) { g.bound++; if (it.acc) g.acc++; }
+  });
+  for (const g of seen.values()) {
+    const accHtml = g.bound === 0
+      ? `<span class="ms-chip ms-done-none">—</span>`
+      : (g.acc === g.bound
+        ? `<span class="ms-chip ms-done-yes">Да</span>`
+        : (g.acc === 0 ? `<span class="ms-chip ms-done-no">Нет</span>` : `<span class="ms-chip" style="background:#ea580c;color:#fff">${g.acc}/${g.bound}</span>`));
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${esc(g.name)}</td><td>${esc(g.shifr)}${g.vep||g.ks?' <span class="badge">'+(g.vep?'ВЭП':'КС')+'</span>':''}</td><td style="text-align:right"><b>×${g.cnt}</b></td><td style="text-align:center">${accHtml}</td>`;
+    tbC.appendChild(tr);
+  }
+  applyView();
+  const parts = [];
+  for (const [k, v] of Object.entries(d.groups)) parts.push(`${k} — ${v} шт`);
+  $("#t-summary").textContent = "Состав: " + (parts.length ? parts.join(", ") : "нет ВЭП/кабелей");
+  setStatus(`Задание ${h.cfg} загружено`, "status-ok");
+  // sync all search fields on successful load
+  $("#tid").value = id;
+  $("#cfgq").value = h.cfg;
+  const firstPip = d.items.find(it => /Первичный измерительный преобразователь/i.test(it.name) && it.serial);
+  if (firstPip) $("#serq").value = firstPip.serial; else $("#serq").value = "";
+  loadLabelStatus();
+  $("#btn-ol").onclick = () => {
+    setStatus("Сборка опросного листа (при первом открытии занимает до минуты)...");
+    window.open("/api/olpdf/" + id, "_blank");
+    setStatus("Опросный лист открыт в новой вкладке", "status-ok");
+  };
+}
+
+$("#btn-load").onclick = () => withBusy($("#btn-load"), async () => {
+  const v = parseInt($("#tid").value, 10);
+  if (!v || v < 1) { setStatus("Укажите номер задания или серийный №ПИП", "status-err"); return; }
+  // try as task number (ConfigID) first, fall back to DB ID
+  let id = v;
+  try {
+    const d = await call("/api/findbycfg/" + v);
+    if (d.ok) id = d.id;
+  } catch(e) {}
+  await loadTask(id);
+  markSelected(id);
+});
+$("#btn-findser").onclick = () => withBusy($("#btn-findser"), async () => {
+  const ser = $("#serq").value.trim();
+  if (!ser) { setStatus("Введите серийный номер", "status-err"); return; }
+  setStatus("Поиск задания по серийнику " + ser + "...");
+  const d = await call("/api/findbyserial/" + encodeURIComponent(ser));
+  if (!d.ok) { appendLog(`Серийник ${ser}: ${d.error || "не найден"}`, false); setStatus("Не найдено", "status-err"); return; }
+  $("#tid").value = d.id;
+  appendLog(`Серийник ${ser} → задание ${d.cfg} (ID ${d.id}, ${d.client}, источник: ${d.source === "sklad" ? "склад" : "комплектация"})`, true);
+  await loadTask(d.id);
+  markSelected(d.id);
+  setStatus(`Найдено: задание ${d.cfg} (ID ${d.id})`, "status-ok");
+});
+$("#serq").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#btn-findser").click(); });
+$("#btn-findcfg").onclick = () => withBusy($("#btn-findcfg"), async () => {
+  const cfg = parseInt($("#cfgq").value, 10);
+  if (!cfg || cfg < 1) { setStatus("Введите номер задания", "status-err"); return; }
+  setStatus("Поиск задания №" + cfg + "...");
+  const d = await call("/api/findbycfg/" + cfg);
+  if (!d.ok) { appendLog(`Задание №${cfg}: не найдено`, false); setStatus("Задание не найдено", "status-err"); return; }
+  $("#tid").value = d.id;
+  appendLog(`Задание №${cfg} → ID ${d.id} (${d.client})`, true);
+  await loadTask(d.id);
+  markSelected(d.id);
+  setStatus(`Найдено: задание №${cfg} (ID ${d.id})`, "status-ok");
+});
+$("#cfgq").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#btn-findcfg").click(); });
+
+// --- task list frame ---
+let allTasks = [];
+let allStatuses = [];
+const isActive = (s) => /производстве|разработке/i.test(s || "");
+const ST3 = ["0_В разработке", "1_В производстве", "3_На ОТК"];
+function statusSelectHtml(t) {
+  const cur = t.status || "";
+  let opts = "";
+  if (cur && !ST3.includes(cur)) opts += `<option selected disabled>${esc(cur)}</option>`;
+  opts += ST3.map(s => `<option value="${esc(s)}" ${s === cur ? "selected" : ""}>${esc(s)}</option>`).join("");
+  return `<select class="st-sel ${statusCls(t.status)}" data-sid="${t.id}">${opts}</select>`;
+}
+// MoySklad status color: decimal int (16711680-style) -> #rrggbb + readable text color
+function msColorHex(c) {
+  const n = parseInt(c, 10);
+  if (isNaN(n)) return "var(--st-none-bg)";
+  return "#" + ((n >> 16) & 255).toString(16).padStart(2, "0") + ((n >> 8) & 255).toString(16).padStart(2, "0") + (n & 255).toString(16).padStart(2, "0");
+}
+function msTextColor(c) {
+  const n = parseInt(c, 10);
+  if (isNaN(n)) return "var(--st-none-tx)";
+  const lum = 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+  return lum > 150 ? "#1e293b" : "#fff";
+}
+// MoySklad statuses load lazily in background after the list is shown - never blocks the UI
+let msStatusesLoaded = false;
+function loadMsStatuses() {
+  fetch("/api/msstatus").then(r => r.json()).then(d => {
+    if (!d.ok || !d.map) return;
+    msStatusesLoaded = true;
+    let changed = false;
+    allTasks.forEach(t => {
+      const e = d.map[String(t.cfg)];
+      const st = e ? e.st : "";
+      const col = e ? e.col : "";
+      const pe = e && e.pe ? e.pe : "";
+      if (t.msStatus !== st) { t.msStatus = st; changed = true; }
+      if (t.msColor !== col) { t.msColor = col; changed = true; }
+      if (t.msProdEnd !== pe) { t.msProdEnd = pe; changed = true; }
+    });
+    if (changed) renderTaskList();
+    autoAcceptTick(d.map); // same poll: auto-accept rides on the status refresh
+  }).catch(() => {});
+}
+function renderTaskList() {
+  const flt = $("#tl-filter").value;
+  const tb = $("#tl tbody"); tb.innerHTML = "";
+  const shown = allTasks.filter(t => {
+    if (flt === "__active") return isActive(t.status);
+    if (flt === "") return true;
+    return (t.status || "") === flt;
+  });
+  shown.forEach(t => {
+    const tr = document.createElement("tr");
+    tr.dataset.id = t.id;
+    const compHtml = (t.comp || "").split(", ").map(p => esc(p).replace(/ \u00d7(\d+)$/, " <b>\u00d7$1</b>")).join(", ");
+    const olCell = t.hasOl ? `<button class="mini" data-olid="${t.id}">Просмотреть</button>` : "не найден";
+    const msLoaded = msStatusesLoaded;
+    const msChip = !msLoaded
+      ? `<span class="ms-chip ms-done-none">&#8230;</span>`
+      : (t.msStatus
+        ? `<span class="ms-chip" style="background:${msColorHex(t.msColor)};color:${msTextColor(t.msColor)}">${esc(t.msStatus)}</span>`
+        : `<span class="ms-chip ms-miss">отсутствует</span>`);
+    const doneChip = !msLoaded
+      ? `<span class="ms-chip ms-done-none">&#8230;</span>`
+      : (t.msStatus === ""
+        ? `<span class="ms-chip ms-done-none">—</span>`
+        : (t.msProdEnd
+          ? `<span class="ms-chip ms-done-yes" title="Завершение производства: ${escAttr(t.msProdEnd)}">Да</span>`
+          : `<span class="ms-chip ms-done-no">Нет</span>`));
+    tr.innerHTML = `<td>${t.id}</td><td><b>${t.cfg}</b></td><td>${esc(t.client)}</td><td>${statusSelectHtml(t)}</td><td class="cmt" title="${escAttr(t.coment || "")}">${esc(t.coment)}</td><td>${esc(t.ship)}</td><td style="font-size:12px;white-space:nowrap">${compHtml}</td><td>${olCell}</td><td>${msChip}</td><td>${doneChip}</td>`;
+    tr.onclick = () => { $("#tid").value = t.id; withBusy($("#btn-load"), () => loadTask(t.id)); markSelected(t.id); };
+    tb.appendChild(tr);
+  });
+  document.querySelectorAll("#tl button.mini[data-olid]").forEach(btn => {
+    btn.onclick = (e) => { e.stopPropagation(); window.open("/api/olpdf/" + btn.dataset.olid, "_blank"); };
+  });
+  $("#tl-count").textContent = `(${shown.length} из ${allTasks.length}, без отгруженных)`;
+  document.querySelectorAll("#tl select.st-sel").forEach(sel => {
+    sel.onclick = (e) => e.stopPropagation();
+    sel.onchange = (e) => { e.stopPropagation(); changeStatus(parseInt(sel.dataset.sid, 10), sel.value); };
+  });
+  if (selectedTaskId !== null) {
+    document.querySelectorAll("#tl tbody tr").forEach(tr => tr.classList.toggle("sel", tr.dataset.id === String(selectedTaskId)));
+  }
+}
+async function changeStatus(id, status) {
+  if (/[<>]/.test(status)) { setStatus("Подозрительное значение статуса отклонено", "status-err"); renderTaskList(); return; }
+  const t = allTasks.find(x => x.id === id);
+  const label = t ? `задание ${t.cfg}` : `ID ${id}`;
+  setStatus(`Смена статуса: ${label} -> ${status || "—"}...`);
+  try {
+    const d = await call(`/api/status/${id}`, { status });
+    if (!d.ok) throw new Error(d.error || "ошибка");
+    if (t) t.status = status;
+    appendLog(`Статус ${label} изменён на «${status || "—"}»`, true);
+    setStatus(`Статус ${label} обновлён`, "status-ok");
+    renderTaskList();
+    if (String(id) === $("#tid").value && $("#task-card").style.display !== "none") {
+      $("#t-status").innerHTML = statusChipHtml(status || "—");
+    }
+  } catch (e) {
+    appendLog(`Ошибка смены статуса ${label}: ${e}`, false);
+    setStatus("Не удалось изменить статус", "status-err");
+    renderTaskList();
+  }
+}
+// sort by ship date ascending ("dd.MM.yyyy"), tasks without a date go last;
+// applied on EVERY refresh path so the order never flips mid-flight
+function sortTasksByShip() {
+  const parseShip = (s) => s ? new Date(s.split('.').reverse().join('-')) : null;
+  allTasks.sort((a, b) => {
+    const da = parseShip(a.ship), db = parseShip(b.ship);
+    if (!da && !db) return 0;
+    if (!da) return 1;
+    if (!db) return -1;
+    if (da - db !== 0) return da - db;
+    return b.id - a.id; // stable secondary key: newer IDs first within a date
+  });
+}
+async function loadTaskList() {
+  setStatus("Загрузка списка заданий...");
+  const d = await call("/api/tasks");
+  if (!d.ok) { setStatus("Не удалось загрузить список", "status-err"); return; }
+  allTasks = d.tasks;
+  sortTasksByShip();
+  allStatuses = d.allStatuses || [];
+  const sel = $("#tl-filter");
+  const prev = sel.value || "__active";
+  const stOpts = d.statuses.slice();
+  const br = "01_Бронь по счету";  // may be absent in db rows - keep it selectable anyway
+  if (!stOpts.includes(br)) stOpts.push(br);
+  sel.innerHTML = '<option value="__active">Активные</option>'
+    + '<option value="">все статусы</option>'
+    + stOpts.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+  if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+  renderTaskList();
+  setStatus(`Список заданий загружен: ${allTasks.length}`, "status-ok");
+  loadMsStatuses(); // background, non-blocking
+}
+$("#tl-filter").onchange = renderTaskList;
+let selectedTaskId = null; // survives list re-renders
+function markSelected(id) {
+  selectedTaskId = id;
+  document.querySelectorAll("#tl tbody tr").forEach(tr => tr.classList.toggle("sel", tr.dataset.id === String(id)));
+}
+$("#btn-tlist").onclick = () => withBusy($("#btn-tlist"), loadTaskList);
+loadTaskList();
+
+const OP_TAGS = { create: "moysklad", serials: "moysklad", update: "moysklad", kompl: "komplektacia", remove: "komplektacia", labels: "labels" };
+async function runOp(op, body, label) {
+  const id = await getId(); if (!id) return;
+  setStatus(label + "... — занимает 1-2 минуты, дождись результата в журнале, не жми повторно");
+    const d = await call(`/api/op/${op}/${id}`, body || {});
+  const ok = d.ok && d.exit === 0;
+  const full = `--- ${label} [ID ${id}] ---
+` + (d.output || "");
+  // on-screen: important lines only; disk keeps the full output (appendLog tag = moysklad)
+  appendLog(full, ok, op === "create" ? "moysklad" : undefined, `--- ${label} [ID ${id}] ---
+` + filterOpOutput(d.output || ""));
+  setStatus(ok ? label + ": выполнено" : label + ": завершено с ошибкой (см. журнал)", ok ? "status-ok" : "status-err");
+}
+$("#btn-create").onclick = () => withBusy($("#btn-create"), () => runOp("create", null, "Создание/обновление задания"));
+// auto-accept: rides on the MS status poll (10s); when the loaded task gets
+// a productionEnd date in MoySklad, accept its linked items once
+const autoAccDone = new Set();
+async function autoAcceptTick(msMap) {
+  const chk = document.getElementById("chk-autoacc");
+  if (!chk || !chk.checked) return;
+  const id = parseInt(document.getElementById("tid").value, 10);
+  if (!id || document.getElementById("task-card").style.display === "none") return;
+  if (autoAccDone.has(id)) return;
+  try {
+    // cfg from data, NEVER from the DOM header: a row click swaps #tid before
+    // the async load updates the header (race that once accepted the wrong task)
+    const row = allTasks.find(t => t.id === id);
+    const cfg = row ? String(row.cfg) : "";
+    if (cfg === "") return;
+    const e = msMap[cfg];
+    if (!e || !e.pe) return; // productionEnd not set yet
+    // already fully accepted? skip silently
+    const d = await call("/api/task/" + id);
+    if (d.ok && d.items.length && d.items.every(it => !it.bound || it.acc)) { autoAccDone.add(id); return; }
+    const r2 = await call("/api/acceptlinked/" + id, {});
+    if (r2.ok) {
+      autoAccDone.add(id);
+      appendLog(`Автоприёмка: задание ${r2.cfg || cfg} (ID ${id}) завершено в МойСкладе (${e.pe}) — принято изделий: ${r2.items}, партий: ${r2.batches}`, true, "priyomka");
+      setStatus(`Автоприёмка выполнена (${r2.items} изд.)`, "status-ok");
+      await loadTask(id);
+    }
+  } catch (err) { /* silent, next tick retries */ }
+}
+document.getElementById("chk-autoacc").onchange = function() {
+  localStorage.setItem("autoacc", this.checked ? "1" : "0");
+  if (this.checked) { autoAccDone.clear(); setStatus("Автоприёмка включена (проверка каждые 10 сек)", "status-ok"); }
+};
+if (localStorage.getItem("autoacc") === "1") document.getElementById("chk-autoacc").checked = true;
+$("#btn-acclinked").onclick = () => withBusy($("#btn-acclinked"), async () => {
+  const id = parseInt($("#tid").value, 10);
+  if (!id || $("#task-card").style.display === "none") { setStatus("Сначала загрузи задание", "status-err"); return; }
+  if (!confirm("Принять все привязанные изделия задания и их партии на склад готовой продукции?")) return;
+  setStatus("Приём связанных изделий...");
+  try {
+    const d = await call("/api/acceptlinked/" + id, {});
+    if (!d.ok) throw new Error(d.error || "ошибка");
+    appendLog(`Принято изделий: ${d.items}, партий переведено на приёмку: ${d.batches}`, true, "priyomka");
+    setStatus(`Готово: ${d.items} изд., ${d.batches} партий`, "status-ok");
+    await loadTask(id);
+  } catch (e) {
+    appendLog("Приём не выполнен: " + e.message, false);
+    setStatus("Ошибка приёма изделий", "status-err");
+  }
+});
+$("#btn-kompl").onclick = () => withBusy($("#btn-kompl"), async () => {
+  const shifr = $("#k-shifr").value.trim();
+  const count = parseInt($("#k-count").value, 10);
+  if (!shifr || !count || count < 1) { setStatus("Укажите шифр и количество", "status-err"); return; }
+  await runOp("kompl", { shifr, count }, `Добавление ${shifr} ×${count}`);
+});
+$("#btn-rmkompl").onclick = () => withBusy($("#btn-rmkompl"), async () => {
+  const id = await getId(); if (!id) return;
+  const shifr = $("#k-shifr").value.trim();
+  if (!shifr) { setStatus("Укажите шифр изделия", "status-err"); return; }
+  if (!confirm(`Удалить ВСЕ позиции «${shifr}» из комплектации задания ID ${id}?\nПривязанные изделия станут свободными.`)) return;
+  await runOp("remove", { shifr }, `Удаление ${shifr}`);
+});
+$("#btn-rmempty").onclick = () => withBusy($("#btn-rmempty"), async () => {
+  const id = await getId(); if (!id) return;
+  if (!confirm(`Удалить все позиции с ПУСТЫМ шифром из комплектации задания ID ${id}?`)) return;
+  await runOp("remove", { empty: true }, "Удаление позиций без шифра");
+});
+// label + flash tracking: load statuses, set checkboxes, handle manual toggle, disable widgets
+let printedSerials = {};
+let flashedSerials = {};
+function applyFlashLock(serial) {
+  try {
+    const cbEl = document.querySelector(`#t-items input.fl-cb[data-ser="${serial}"]`);
+    if (!cbEl) return;
+    const isLocked = flashedSerials.hasOwnProperty(serial);
+    cbEl.title = isLocked ? "прошит " + String(flashedSerials[serial] || "").split("|").pop() : "не прошивался";
+    // update programming panel if this is the selected serial
+    if (serial === selectedPipSerial) updateSelPipLabel();
+  } catch(err) { appendLog(`applyFlashLock: ${err}`, false); }
+}
+async function loadLabelStatus() {
+  try {
+    const r1 = await fetch("/api/labelserials"); printedSerials = await r1.json();
+  } catch(e) { printedSerials = {}; }
+  try {
+    const r2 = await fetch("/api/flashserials"); flashedSerials = await r2.json();
+  } catch(e) { flashedSerials = {}; }
+  const fmtDate = (v) => { const parts = String(v || "").split("|"); return parts[parts.length - 1]; };
+  document.querySelectorAll("#t-items input.lbl-cb").forEach(cb => {
+    const ser = cb.dataset.ser;
+    cb.checked = printedSerials.hasOwnProperty(ser);
+    cb.title = cb.checked ? "напечатана " + fmtDate(printedSerials[ser]) : "не печаталась";
+    cb.onchange = () => {
+      fetch("/api/labelserial", {
+        method: "POST", headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ serial: ser, printed: cb.checked })
+      }).catch(() => {});
+      if (cb.checked) printedSerials[ser] = new Date().toLocaleDateString("ru-RU");
+      else delete printedSerials[ser];
+    };
+  });
+  const flSerials = [];
+  document.querySelectorAll("#t-items input.fl-cb").forEach(cb => {
+    const ser = cb.dataset.ser;
+    const has = Object.keys(flashedSerials).includes(ser);
+    cb.checked = has;
+    flSerials.push(ser);
+    cb.onchange = () => {
+      const tCfg = $("#cfgq").value || $("#t-cfg").textContent || 0;
+      appendLog(`Прошито ${ser}: ${cb.checked ? "✓" : "✗"} — сохранение...`);
+      fetch("/api/flashserial", {
+        method: "POST", headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ serial: ser, flashed: cb.checked, task: tCfg })
+      }).then(r => r.json()).then(res => {
+        if (res.ok) appendLog(`Статус «прошито» для ${ser} сохранён`, true);
+        else appendLog(`Ошибка сохранения «прошито» для ${ser}`, false);
+      }).catch(err => appendLog(`Сеть: ${err}`, false));
+      if (cb.checked) flashedSerials[ser] = new Date().toLocaleDateString("ru-RU");
+      else delete flashedSerials[ser];
+      applyFlashLock(ser);
+    };
+  });
+  // apply widget locks AFTER all checkboxes are set (isolated from the loop)
+  flSerials.forEach(ser => {
+    try { applyFlashLock(ser); } catch(e) { appendLog(`applyFlashLock error for ${ser}: ${e}`, false); }
+  });
+  // row selection on click in detailed + compact views; update programming panel
+  document.querySelectorAll("#t-items tbody tr, #t-compact tbody tr").forEach(tr => {
+    tr.addEventListener("click", () => {
+      const wrap = tr.closest("#t-items-wrap, .card");
+      wrap.querySelectorAll("tr.tbl-sel").forEach(r => r.classList.remove("tbl-sel"));
+      tr.classList.add("tbl-sel");
+      // extract serial from the selected row (if any)
+      const serTd = tr.querySelectorAll("td")[3];
+      const ser = serTd ? serTd.textContent.trim() : "";
+      if (ser && ser !== "без номера" && /^\d+$/.test(ser)) {
+        selectedPipSerial = ser;
+      } else {
+        selectedPipSerial = "";
+      }
+      updateSelPipLabel();
+    });
+  });
+}
+
+// --- programming panel: selected PIP + flash button ---
+let selectedPipSerial = "";
+function updateSelPipLabel() {
+  const el = $("#sel-pip");
+  if (!el) return;
+  if (selectedPipSerial) {
+    el.textContent = selectedPipSerial;
+    el.style.background = "#2e7d32";
+    el.style.color = "#fff";
+    // disable if already flashed
+    const flashed = flashedSerials.hasOwnProperty(selectedPipSerial);
+    const btn = $("#pg-flash");
+    if (btn) { btn.disabled = flashed; btn.title = flashed ? "уже прошит" : ""; }
+  } else {
+    el.textContent = "выбери ПИП в таблице";
+    el.style.background = "var(--st-none-bg)";
+    el.style.color = "var(--st-none-tx)";
+    const btn = $("#pg-flash");
+    if (btn) { btn.disabled = true; btn.title = ""; }
+  }
+}
+$("#pg-flash").onclick = async () => {
+  const serial = selectedPipSerial;
+  if (!serial) { setStatus("Выбери ПИП в таблице комплектации", "status-err"); return; }
+  const ver = $("#pg-ver").value || "061";
+  const isLm = $("#pg-lm").checked;
+  const prolivEl = document.getElementById("proliv-" + serial);
+  const prolivJson = prolivEl?.dataset.proliv || "";
+  if (!prolivJson) {
+    appendLog(`Загрузка в СКЭ [${serial}]: нет данных проливной — сначала нажми «Найти/обновить проливную»`, false);
+    setStatus("Нет проливной для " + serial, "status-err");
+    return;
+  }
+  let proliv;
+  try { proliv = JSON.parse(prolivJson); } catch { setStatus("Ошибка данных проливной", "status-err"); return; }
+  const comPort = $("#pr-port")?.value || "";
+  appendLog(`Загрузка в СКЭ [${serial}, вер ${ver}${isLm ? ", л/мин" : ""}] — определение типа питания...`);
+  setStatus("Определение типа питания ПР200...");
+  try {
+    const d = await call("/api/flash-ske", {
+      serial: serial, version: ver, lm: isLm, proliv: proliv, port: comPort
+    });
+    if (d.ok !== true) {
+      appendLog(`Ошибка: ${d.error || "unknown"}\n${(d.output || "").split("\n").slice(-5).join("\n")}`, false);
+      setStatus("Ошибка патчинга", "status-err");
+      return;
+    }
+    const patchLines = (d.output || "").split("\n");
+    for (const pl of patchLines) { if (pl.trim()) appendLog(pl); }
+    if (d.started) {
+      setStatus("Прошивка прибора...");
+      $("#flash-bar-wrap").style.display = "";
+      if (d.ident) appendLog(`ПР200: ${d.ident} → репликатор ${d.volt}`, true);
+      let lastLen = 0;
+      let flashFinished = false;
+      const pollTimer = setInterval(async () => {
+        if (flashFinished) return;
+        try {
+          const s = await (await fetch("/api/flash-status")).json();
+          if (flashFinished) return; // second check after await (race condition fix)
+          const out = s.output || "";
+          if (out.length > lastLen) {
+            const newLines = out.substring(lastLen).split("\n")
+              .filter(l => l.trim() && !/^progress(Value|MaxValue)=\d+/.test(l.trim()));
+            for (const nl of newLines) appendLog(nl);
+            lastLen = out.length;
+          }
+          if (s.progressMax > 0) {
+            const pct = Math.round(s.progress / s.progressMax * 100);
+            $("#flash-bar").style.width = pct + "%";
+            $("#flash-bar-txt").textContent = pct + "%";
+          }
+          if (s.done) {
+            flashFinished = true;
+            clearInterval(pollTimer);
+            $("#flash-bar-wrap").style.display = "none";
+            if (s.exitCode === 0) {
+              const identMsg = d.ident ? ` (${d.ident})` : "";
+              appendLog(`Прошивка завершена успешно${identMsg}`, true);
+              setStatus("Прошивка завершена", "status-ok");
+              const taskCfg = $("#cfgq").value || $("#t-cfg").textContent || 0;
+              fetch("/api/flashserial", {
+                method: "POST",
+                headers: { "Content-Type": "application/json; charset=utf-8" },
+                body: JSON.stringify({ serial: serial, flashed: true, task: taskCfg })
+              }).then(r => r.json()).then(res => {
+                if (res.ok) {
+                  flashedSerials[serial] = new Date().toLocaleDateString("ru-RU");
+                  const flCb = document.querySelector(`#t-items input.fl-cb[data-ser="${serial}"]`);
+                  if (flCb) flCb.checked = true;
+                  updateSelPipLabel();
+                  appendLog(`Статус «прошито» сохранён для ${serial}`, true);
+                } else {
+                  appendLog(`Ошибка сохранения статуса для ${serial}`, false);
+                }
+              }).catch(err => appendLog(`Сеть: ${err}`, false));
+            } else {
+              appendLog(`Прошивка завершилась с ошибкой (exit ${s.exitCode})`, false);
+              setStatus("Ошибка прошивки", "status-err");
+            }
+          }
+        } catch(err2) { }
+      }, 100);
+    } else {
+      appendLog(d.output || "патч выполнен, порт ПР200 не выбран", true);
+      setStatus("Готово (без прошивки)", "status-ok");
+    }
+  } catch(err) {
+    appendLog(`Ошибка загрузки в СКЭ: ${err}`, false);
+    setStatus("Ошибка загрузки", "status-err");
+  }
+};
+$("#btn-labels").onclick = () => withBusy($("#btn-labels"), async () => {
+  const id = await getId(); if (!id) return;
+  const tpl = [];
+  if ($("#lb-ske").checked) tpl.push("ske01");
+  if ($("#lb-die").checked) tpl.push("die");
+  if (!tpl.length) { setStatus("Отметь хотя бы один шаблон этикетки", "status-err"); return; }
+  // skip serials already printed
+  const toPrint = curPipSerials.filter(s => !printedSerials.hasOwnProperty(s));
+  const skipCnt = curPipSerials.length - toPrint.length;
+  if (toPrint.length === 0) { setStatus("Все этикетки уже напечатаны", "status-ok"); return; }
+  if (skipCnt > 0) appendLog(`Пропущено ${skipCnt} серийник(ов) — этикетки уже печатались`, true);
+  await runOp("labels", { templates: tpl }, `Печать этикеток (${toPrint.length} шт.)`);
+  // mark all as printed
+  try {
+    await call("/api/labelserial", { serials: curPipSerials, printed: true });
+    loadLabelStatus();
+  } catch(e) {}
+});
+$("#btn-labels-custom").onclick = () => withBusy($("#btn-labels-custom"), async () => {
+  const ser = $("#lb-custom").value.trim();
+  if (!ser) { setStatus("Введите номер", "status-err"); return; }
+  const tpl = [];
+  if ($("#lb-ske").checked) tpl.push("ske01");
+  if ($("#lb-die").checked) tpl.push("die");
+  if (!tpl.length) { setStatus("Отметь шаблон", "status-err"); return; }
+  setStatus("Печать этикеток №" + ser + "...");
+  try {
+    const d = await call("/api/labelcustom", { serial: ser, templates: tpl });
+    const ok = d.ok && d.exit === 0;
+    appendLog(`--- Печать по номеру ${ser} ---\n` + d.output, ok);
+    setStatus(ok ? "Этикетки напечатаны" : "Ошибка печати (см. журнал)", ok ? "status-ok" : "status-err");
+  } catch(e) { appendLog("Ошибка: " + e, false); setStatus("Ошибка печати", "status-err"); }
+});
+$("#lb-custom").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#btn-labels-custom").click(); });
+
+// --- Modbus connection ---
+const MB_BAUDS = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
+let mbTimer = null;
+let mbConnected = false;
+
+function mbSave() {
+  localStorage.setItem("mb-port", $("#mb-port").value);
+  localStorage.setItem("mb-baud", $("#mb-baud").value);
+  localStorage.setItem("mb-addr", $("#mb-addr").value);
+  localStorage.setItem("pr-port", $("#pr-port").value);
+}
+function mbRestore() {
+  const p = localStorage.getItem("mb-port"); if (p) $("#mb-port").value = p;
+  const b = localStorage.getItem("mb-baud"); if (b) $("#mb-baud").value = b;
+  const a = localStorage.getItem("mb-addr"); if (a) $("#mb-addr").value = a;
+  const pp = localStorage.getItem("pr-port"); if (pp) $("#pr-port").value = pp;
+}
+let lastPortList = "";
+async function mbLoadPorts() {
+  try {
+    const d = await call("/api/modbus/ports");
+    const ports = d.ports || [];
+    const key = ports.join(",");
+    // only re-render if the port list actually changed (new device plugged/unplugged)
+    if (key !== lastPortList) {
+      lastPortList = key;
+      const sel1 = $("#mb-port");
+      const sel2 = $("#pr-port");
+      const prev1 = sel1.value, prev2 = sel2.value;
+      const opts = ports.map(p => `<option value="${p}">${p}</option>`).join("");
+      sel1.innerHTML = opts;
+      sel2.innerHTML = opts;
+      // restore selection if the port still exists
+      if (ports.includes(prev1)) sel1.value = prev1;
+      if (ports.includes(prev2)) sel2.value = prev2;
+      mbRestore();
+    }
+  } catch(e) {}
+}
+function mbSetHb(state, txt) {
+  const el = $("#mb-txt");
+  if (state === "on") {
+    el.textContent = "ONLINE";
+    el.style.background = "#2e7d32";
+    el.style.color = "#c8e6c9";
+    el.title = txt || "";
+  } else if (state === "err") {
+    el.textContent = "ERROR";
+    el.style.background = "#8b2020";
+    el.style.color = "#ffcdd2";
+    el.title = txt || "";
+  } else {
+    el.textContent = "OFFLINE";
+    el.style.background = "#e2e8f0";
+    el.style.color = "#64748b";
+    el.title = "";
+  }
+}
+async function mbPoll(silent) {
+  if (!mbConnected) return false;
+  const port = $("#mb-port").value;
+  const baud = parseInt($("#mb-baud").value, 10);
+  const addr = parseInt($("#mb-addr").value, 10);
+  try {
+    const d = await call("/api/modbus/read", { port, baud, addr, reg: 512 });
+    if (d.ok) {
+      mbSetHb("on", "reg 512: " + (d.values || []).join(", "));
+      return true;
+    } else {
+      mbSetHb("err", d.error || "ошибка");
+      if (!silent) appendLog(`Modbus ${port}@${baud} addr ${addr}: ${d.error || "ошибка"}`, false);
+      return false;
+    }
+  } catch(e) {
+    mbSetHb("err", "нет связи");
+    if (!silent) appendLog(`Modbus ${port}: нет связи`, false);
+    return false;
+  }
+}
+$("#mb-btn").onclick = async () => {
+  if (mbConnected) {
+    mbConnected = false;
+    clearInterval(mbTimer);
+    $("#mb-btn").textContent = "Подключиться";
+    mbSetHb("off");
+    appendLog("Modbus: отключён");
+    return;
+  }
+  mbSave();
+  const port = $("#mb-port").value;
+  const baud = parseInt($("#mb-baud").value, 10);
+  const addr = parseInt($("#mb-addr").value, 10);
+  if (!port) { appendLog("Modbus: COM-порт не выбран", false); return; }
+  appendLog(`Modbus: подключение к ${port}@${baud} (адрес ${addr})...`);
+  mbConnected = true;
+  $("#mb-btn").textContent = "Отключиться";
+  const el = $("#mb-txt");
+  el.textContent = "..."; el.style.background = "#8a6508"; el.style.color = "#ccc"; el.title = "подключение...";
+  const ok = await mbPoll(false);
+  if (ok) appendLog(`Modbus: подключён к ${port}, СКЭ отвечает (reg 512)`, true);
+  else appendLog(`Modbus: не удалось подключиться к ${port}`, false);
+  clearInterval(mbTimer);
+  mbTimer = setInterval(() => mbPoll(true), 3000);
+};
+// init: fill baud dropdown and load ports
+(function() {
+  const sel = $("#mb-baud");
+  sel.innerHTML = MB_BAUDS.map(b => `<option value="${b}"${b === 9600 ? " selected" : ""}>${b}</option>`).join("");
+  mbLoadPorts();
+})();
+$("#pr-port").onchange = () => mbSave();
+// PR200 connect button: identify via OWEN protocol
+let prConnected = false;
+let prTimer = null;
+function prSetHb(model, info) {
+  const el = $("#pr-txt");
+  if (model) {
+    el.textContent = model;
+    el.style.background = "#2e7d32"; el.style.color = "#c8e6c9";
+    el.title = info || "";
+  } else {
+    el.textContent = "ERROR";
+    el.style.background = "#8b2020"; el.style.color = "#ffcdd2";
+  }
+}
+async function prPoll() {
+  if (!prConnected) return;
+  const port = $("#pr-port").value;
+  try {
+    const d = await call("/api/identify-pr200", { port });
+    if (d.model) {
+      prSetHb(d.model, `${d.supply}, fw ${d.firmware || "?"}`);
+    } else {
+      prSetHb(null);
+    }
+  } catch(e) { prSetHb(null); }
+}
+$("#pr-btn").onclick = async () => {
+  if (prConnected) {
+    prConnected = false;
+    clearInterval(prTimer);
+    $("#pr-btn").textContent = "Подключиться";
+    const el = $("#pr-txt");
+    el.textContent = "OFFLINE"; el.style.background = "#e2e8f0"; el.style.color = "#64748b";
+    appendLog("ПР200: отключён");
+    return;
+  }
+  const port = $("#pr-port").value;
+  if (!port) { setStatus("Выбери COM-порт ПР200", "status-err"); return; }
+  prConnected = true;
+  $("#pr-btn").textContent = "Отключиться";
+  appendLog(`ПР200: опрос порта ${port} (адрес 16)...`);
+  const el = $("#pr-txt");
+  el.textContent = "..."; el.style.background = "#8a6508"; el.style.color = "#ccc";
+  await prPoll();
+  if ($("#pr-txt").textContent !== "...") {
+    appendLog(`ПР200: ${$("#pr-txt").textContent} ${$("#pr-txt").title || ""}`, true);
+  }
+  clearInterval(prTimer);
+  prTimer = setInterval(prPoll, 3000);
+};
+$("#btn-clear-log").onclick = () => { logEl.textContent = ""; setStatus("Журнал очищен", "status-ok"); };
+// printer status: button shows model name, click = query tape width
+let printerTapeMm = "";
+async function pollPrinter() {
+  try {
+    const d = await (await fetch("/api/printer-status")).json();
+    const el = $("#prn-status");
+    if (!el) return;
+    const raw = d.raw || "";
+    const lines = raw.split("\n").map(l => l.trim()).filter(Boolean);
+    let printer = "", usb = "", queue = "", cassette = "";
+    for (const l of lines) {
+      if (l.startsWith("Принтер:")) printer = l.replace(/^Принтер:\s*/, "");
+      else if (l.startsWith("USB:")) usb = l.replace(/^USB:\s*/, "");
+      else if (l.startsWith("Очередь:")) queue = l.replace(/^Очередь:\s*/, "");
+      else if (l.startsWith("Кассета:")) cassette = l.replace(/^Кассета:\s*/, "");
+    }
+    const usbOk = usb.includes("подключён");
+    const queueOk = queue.includes("готов");
+    printerTapeMm = cassette.replace(" (по данным драйвера)", "").replace(" мм", "") || "";
+    const allOk = usbOk && queueOk;
+    if (allOk) {
+      el.textContent = printer || "PT-P710BT";
+      el.style.background = "#2e7d32";
+      el.style.color = "#c8e6c9";
+      el.title = `USB: ${usb}\nОчередь: ${queue}\nКассета: ${cassette}\nКлик — обновить ширину ленты`;
+    } else {
+      el.textContent = "OFFLINE";
+      el.style.background = "#c2620a";
+      el.style.color = "#ffcc99";
+      el.title = `USB: ${usb}\nОчередь: ${queue}`;
+    }
+  } catch(e) {
+    const el = $("#prn-status");
+    if (el) { el.textContent = "OFFLINE"; el.style.background = "#c2620a"; el.style.color = "#ffcc99"; }
+  }
+}
+// click: show tape width (from driver cache) with honest limitation note
+$("#prn-status").onclick = () => withBusy($("#prn-status"), async () => {
+  appendLog("Принтер: запрос ширины ленты...");
+  try {
+    const d = await call("/api/printer-query", {});
+    const res = d.result || "";
+    let mm = "?";
+    let cached = true;
+    if (res.startsWith("OK ")) { mm = res.replace("OK ", "").trim(); cached = false; }
+    else if (res.startsWith("CACHED ")) { mm = res.replace("CACHED ", "").trim(); }
+    else if (res.startsWith("MEDIA ")) { mm = res.replace("MEDIA ", "").replace(" mm", "").trim(); cached = true; }
+    appendLog(`Принтер: ширина ленты ${mm} мм${cached ? " (из кеша драйвера — обновится после печати или Check Media в родном ПО)" : ""}`, cached);
+    setStatus(`Лента: ${mm} мм${cached ? " (кеш)" : ""}`, cached ? "status-ok" : "status-ok");
+  } catch(e) {
+    appendLog(`Принтер: ошибка запроса ${e}`, false);
+    setStatus("Ошибка запроса", "status-err");
+  }
+});
+pollPrinter();
+setInterval(pollPrinter, 15000);
+setInterval(mbLoadPorts, 3000);
+
+// --- monitor for new/deleted task IDs in SQL ---
+let knownTaskIds = new Set();
+let knownTaskMap = {};
+async function monitorNewTasks() {
+  let d;
+  try {
+    d = await call("/api/tasks");
+  } catch(e) { return; }
+  if (!d.ok || !d.tasks) return;
+
+  const currentMap = {};
+  for (const t of d.tasks) currentMap[t.id] = t;
+  const current = new Set(Object.keys(currentMap).map(Number));
+  const isFirstScan = knownTaskIds.size === 0;
+
+  if (!isFirstScan) {
+    // new tasks
+    const newIds = [...current].filter(id => !knownTaskIds.has(id));
+    if (newIds.length > 0) {
+      for (const id of newIds) {
+        const nt = currentMap[id];
+        appendLog(`Новое задание: №${nt.cfg} — ${nt.client}`, true);
+      }
+      try {
+        if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+          const names = newIds.map(id => `№${currentMap[id].cfg} (${currentMap[id].client})`).join(", ");
+          new Notification("Новое задание", { body: names, tag: "new-tasks" });
+        }
+      } catch(e2) {}
+      loadTaskList().catch(() => {});
+    }
+
+    // deleted tasks
+    const delIds = [...knownTaskIds].filter(id => !current.has(id));
+    if (delIds.length > 0) {
+      for (const id of delIds) {
+        const ot = knownTaskMap[id];
+        if (ot) appendLog(`Задание удалено: №${ot.cfg} — ${ot.client}`, false);
+      }
+      try {
+        if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+          const names = delIds.map(id => `№${knownTaskMap[id]?.cfg || id}`).join(", ");
+          new Notification("Задание удалено", { body: names, tag: "del-tasks" });
+        }
+      } catch(e2) {}
+      loadTaskList().catch(() => {});
+    }
+  }
+
+  // always update cache (even if notifications failed)
+  knownTaskIds = current;
+  knownTaskMap = currentMap;
+
+  // keep the visible list fresh without a full loadTaskList:
+  // swap data and re-render only when something actually changed
+  let changedList = allTasks.length !== d.tasks.length;
+  if (!changedList) {
+    for (const t of allTasks) {
+      const n = currentMap[t.id];
+      if (!n || String(n.cfg) !== String(t.cfg) || n.status !== t.status || n.coment !== t.coment || n.ship !== t.ship || n.comp !== t.comp) { changedList = true; break; }
+    }
+  }
+  allTasks = d.tasks;
+  sortTasksByShip();
+  if (changedList) renderTaskList(); // silent refresh otherwise keeps open dropdowns intact
+  loadMsStatuses(); // MS statuses (server cache 10s) -> re-renders chips on change
+}
+// request notification permission on first interaction
+if (typeof Notification !== "undefined" && Notification.permission === "default") {
+  document.addEventListener("click", function reqPerm() {
+    Notification.requestPermission().catch(() => {});
+    document.removeEventListener("click", reqPerm);
+  }, { once: true });
+}
+// initial scan + poll every 10s
+monitorNewTasks();
+setInterval(monitorNewTasks, 10000);
+
+function esc(s) { const d = document.createElement("div"); d.textContent = s || ""; return d.innerHTML; }
+function escAttr(s) { return esc(s).replace(/"/g, "&quot;"); }
+
+// view toggle: compact grouped (default) <-> detailed with serial numbers
+let detailedView = false;
+let curPipSerials = [];
+const pipShifrMap = new Map(); // serial -> шифр изделия (для решения про обратную проливную)
+function applyView() {
+  $("#t-compact").style.display = detailedView ? "none" : "";
+  $("#t-items-wrap").style.display = detailedView ? "" : "none";
+  $("#btn-view").textContent = detailedView ? "Компактно" : "Подробно (с номерами)";
+}
+$("#btn-view").onclick = () => { detailedView = !detailedView; applyView(); };
+
+// manual proliv fetch for all PIP serials of the current task
+const prolivCache = new Map(); // serial -> {data, state: 'ok'|'miss'}
+// floating tooltip: position:fixed, follows the button, never clipped by scroll frames
+const floatTip = () => document.getElementById("float-tip");
+document.addEventListener("mousemove", (e) => {
+  const t = floatTip();
+  if (t.style.display !== "block") return;
+  const x = Math.min(e.clientX + 16, window.innerWidth - t.offsetWidth - 8);
+  const y = Math.min(e.clientY + 16, window.innerHeight - t.offsetHeight - 8);
+  t.style.left = x + "px";
+  t.style.top = y + "px";
+});
+function bindTip(el, html) {
+  el.addEventListener("mouseenter", () => {
+    const t = floatTip();
+    t.innerHTML = html;
+    t.style.display = "block";
+  });
+  el.addEventListener("mouseleave", () => { floatTip().style.display = "none"; });
+}
+
+// общая подсказка по данным проливной (используется и для обратной)
+function prolivTipHtml(p, serial) {
+  const k = [p.K1,p.K2,p.K3,p.K4,p.K5,p.K6].map(v => (v==null?"—":Number(v).toFixed(3))).join("  ");
+  const f = [p.F1,p.F2,p.F3,p.F4,p.F5,p.F6].map(v => (v==null?"—":v)).join("  ");
+  const pip = esc(p.pip || "—") + "   № <b>" + esc(p.num || serial) + "</b>";
+  const date = esc(p.date || "—") + "   " + esc(p.etalon || "—");
+  const qmax = (p.q_m3h != null ? p.q_m3h : "—") + " м³/ч (" + (p.q_lm != null ? Number(p.q_lm).toFixed(1) : "—") + " л/м)";
+  const fname = p.path ? p.path.split("\\").pop().split("/").pop() : "—";
+  let tip = "<span class=\"hdr\">ПИП:</span> " + pip
+    + "\n<span class=\"hdr\">Дата:</span> " + date
+    + "\n<span class=\"q-hl\">Qmax: " + qmax + "</span>"
+    + "\n<span class=\"k-hl\">K: " + k + "</span>"
+    + "\n<span class=\"f-hl\">F: " + f + "</span>";
+  if (p.j3 != null && p.j3 !== "") tip += "\n<span class=\"hdr\">J3:</span> " + esc(String(p.j3));
+  tip += "\n<span class=\"dim\">Файл: " + esc(fname) + "</span>";
+  return tip;
+}
+
+function renderProliv(serial, p) {
+  const el = document.getElementById("proliv-" + serial);
+  if (!el) return;
+  el.classList.remove("prl-ok", "prl-miss", "prl-wait");
+  if (!p.found) {
+    el.classList.add("prl-miss");
+    el.innerHTML = "&#128196; не найден";
+    bindTip(el, "Проливная для <b>" + esc(serial) + "</b> не найдена на диске");
+    el.onclick = (e) => { e.stopPropagation(); setStatus("Проливная для " + serial + " не найдена", "status-err"); };
+    const btn = document.querySelector("#t-items button.mini[data-ser=\"" + serial + "\"]");
+    if (btn) { btn.disabled = true; btn.title = "Проливная не найдена"; }
+    const revEl0 = document.getElementById("prolivrev-" + serial);
+    if (revEl0) revEl0.style.display = "none";
+    return;
+  }
+  el.classList.add("prl-ok");
+  el.innerHTML = "&#128196; Просмотреть";
+  bindTip(el, prolivTipHtml(p, serial));
+  el.dataset.proliv = JSON.stringify(p);
+  el.onclick = (e) => {
+    e.stopPropagation();
+    setStatus("Конвертация проливной " + serial + " в PDF...");
+    window.open("/api/prolivpdf/" + serial, "_blank");
+    setStatus("Проливная " + serial + " открыта в новой вкладке", "status-ok");
+  };
+  // обратная проливная — кнопка существует только у шифров с R/R2
+  const revEl = document.getElementById("prolivrev-" + serial);
+  if (revEl) {
+    const rv = p.reverse;
+    if (rv && rv.found) {
+      revEl.style.display = "";
+      revEl.classList.remove("prl-miss", "prl-wait");
+      revEl.classList.add("prl-ok");
+      bindTip(revEl, prolivTipHtml(rv, serial));
+      revEl.onclick = (e) => {
+        e.stopPropagation();
+        setStatus("Конвертация обратной проливной " + serial + " в PDF...");
+        window.open("/api/prolivpdf/" + serial + "?rev=1", "_blank");
+        setStatus("Обратная проливная " + serial + " открыта в новой вкладке", "status-ok");
+      };
+    } else {
+      revEl.style.display = "none";
+    }
+  }
+  const btn2 = document.querySelector("#t-items button.mini[data-ser=\"" + serial + "\"]");
+  if (btn2) { btn2.disabled = false; btn2.title = ""; }
+}
+function fetchProlivFor(serial) {
+  const el = document.getElementById("proliv-" + serial);
+  if (!el) return Promise.resolve();
+  el.classList.remove("prl-ok", "prl-miss");
+  el.classList.add("prl-wait");
+  el.innerHTML = "&#128196; файл…";
+  return fetch("/api/proliv/" + serial + "?refresh=1").then(r => r.json()).then(p => {
+    if (!el.isConnected) return;
+    prolivCache.set(serial, p);
+    renderProliv(serial, p);
+  }).catch(() => {
+    if (el.isConnected) {
+      cell.classList.add("prl-miss");
+      el.innerHTML = "&#128196; ошибка<span class=\"tip\">Не удалось получить проливную</span>";
+    }
+  });
+}
+// fill tooltips from caches (memory first, then disk store) - never searches the network
+function fillProlivFromCache(serial) {
+  if (prolivCache.has(serial)) {
+    renderProliv(serial, prolivCache.get(serial));
+    return;
+  }
+  fetch("/api/proliv/" + serial).then(r => r.json()).then(p => {
+    if (!p.nocache) {
+      prolivCache.set(serial, p);
+      renderProliv(serial, p);
+    }
+  }).catch(() => {});
+}
+$("#btn-proliv").onclick = () => withBusy($("#btn-proliv"), async () => {
+  if (!curPipSerials.length) { setStatus("В задании нет ПИП с серийниками", "status-err"); return; }
+  setStatus("Поиск проливных (" + curPipSerials.length + " шт.)...");
+  await Promise.all(curPipSerials.map(fetchProlivFor));
+  setStatus("Проливные обновлены", "status-ok");
+});
+</script>
+</body>
+</html>

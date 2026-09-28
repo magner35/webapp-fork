@@ -1,0 +1,10 @@
+xlrd
+pypdf
+pillow
+pikepdf
+minimalmodbus
+pyserial
+fastapi
+uvicorn
+httpx
+pymssql

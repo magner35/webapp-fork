@@ -1,0 +1,852 @@
+# -*- coding: utf-8 -*-
+"""
+Веб-приложение «Учет клиентов -> МойСклад»: Python-версия сервера (форк).
+Заменяет PS HttpListener: async (FastAPI/uvicorn), SQL через pymssql,
+МойСклад через httpx (gzip + строгий Accept), проливные/Modbus встроены.
+
+Запуск: python -m uvicorn server:app --host 127.0.0.1 --port 8088
+"""
+import json
+import os
+import sys
+import re
+import subprocess
+import threading
+import time
+from datetime import datetime, date
+from pathlib import Path
+
+import httpx
+import pymssql
+from fastapi import FastAPI, Query, Request, Response
+from fastapi.responses import FileResponse, PlainTextResponse
+
+ROOT = Path(__file__).parent.absolute()
+ZK = Path(os.environ.get("ZK_HOME", r"C:\Users\user\.zcode"))
+SCRIPTS = ZK / "skills" / "moysklad-production" / "scripts"
+OWEN = ZK / "skills" / "owen-logic"
+PRINTER_SKILL = ZK / "skills" / "brother-ptouch-print" / "scripts"
+SOFFICE = os.environ.get(
+    "LO_HOME", r"C:\Program Files\LibreOffice"
+) + r"\program\soffice.exe"
+
+# секреты (SQL-пароль, токен) живут в config_local.py — файл в .gitignore
+try:
+    import config_local as _cfg
+    SQL = dict(_cfg.SQL)
+    _MS_TOKEN_FILE = _cfg.MS_TOKEN_FILE
+    _MS_TOKEN = getattr(_cfg, "MS_TOKEN", "")
+except ImportError:
+    raise SystemExit("Нет webapp/config_local.py - скопируй config_local.example.py и заполни секреты")
+
+def ms_token():
+    if _MS_TOKEN:
+        return _MS_TOKEN
+    return (ROOT.parent / _MS_TOKEN_FILE).read_text(encoding="utf-8").strip()
+
+app = FastAPI(title="webapp-fork", docs_url="/docs")
+
+# ---------------------------------------------------------------- helpers
+
+def db():
+    return pymssql.connect(**SQL, charset="utf8")
+
+def rows_dict(cur):
+    cols = [d[0] for d in cur.description]
+    return [dict(zip(cols, r)) for r in cur.fetchall()]
+
+def jdate(v):
+    return v.strftime("%d.%m.%Y") if isinstance(v, (datetime, date)) else ""
+
+def read_json_store(p: Path, default):
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return default
+
+def write_json_store(p: Path, data):
+    p.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+
+def run_ps(script: Path, args=None, timeout=900):
+    """Запуск PS-скрипта; вывод UTF-8 (скрипты сами ставят OutputEncoding)."""
+    cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)] + (args or [])
+    env = {**os.environ, "SQL_PASSWORD": SQL["password"]}
+    p = subprocess.run(cmd, capture_output=True, timeout=timeout, cwd=str(ROOT), env=env)
+    out = (p.stdout or b"").decode("utf-8", errors="replace")
+    err = (p.stderr or b"").decode("utf-8", errors="replace")
+    return p.returncode, (out + ("\n" + err if err.strip() else "")).strip()
+
+# ---------------------------------------------------------------- static
+
+@app.get("/")
+def index():
+    return FileResponse(ROOT / "index.html", media_type="text/html")
+
+# ---------------------------------------------------------------- tasks
+
+TASKS_EXCLUDE = ("отгружен", "аннулир")  # LIKE-паттерны списки заданий
+
+@app.get("/api/tasks")
+def api_tasks():
+    with db() as conn, conn.cursor(as_dict=True) as cur:
+        cur.execute(
+            "SELECT ID, ConfigID, ClientName, Status, Coment, DelyveryBefoDate FROM qdfConfigEquipment "
+            "WHERE (Status IS NULL OR (Status NOT LIKE %s AND Status NOT LIKE %s)) ORDER BY ID DESC",
+            ("%" + TASKS_EXCLUDE[0] + "%", "%" + TASKS_EXCLUDE[1] + "%"))
+        t = cur.fetchall()
+        cur.execute(
+            "SELECT DISTINCT Status FROM qdfConfigEquipment WHERE Status IS NOT NULL "
+            "AND Status NOT LIKE %s AND Status NOT LIKE %s ORDER BY Status",
+            ("%" + TASKS_EXCLUDE[0] + "%", "%" + TASKS_EXCLUDE[1] + "%"))
+        statuses = [r["Status"] for r in cur.fetchall()]
+        cur.execute("SELECT DISTINCT Status FROM qdfConfigEquipment WHERE Status IS NOT NULL ORDER BY Status")
+        all_statuses = [r["Status"] for r in cur.fetchall()]
+        cur.execute(
+            "SELECT ProduktConfigID, ProduktShifrCalc, COUNT(*) AS N FROM qdfProduktConfigTable "
+            "WHERE (ProduktNameCalc LIKE %s OR ProduktNameCalc LIKE %s OR ProduktNameCalc LIKE %s) "
+            "GROUP BY ProduktConfigID, ProduktShifrCalc",
+            ("%Вторич%", "%Кабел%", "%Датчик%"))
+        comp = {}
+        for r in cur.fetchall():
+            comp.setdefault(r["ProduktConfigID"], []).append(f"{r['ProduktShifrCalc']} ×{r['N']}")
+        cur.execute("SELECT DISTINCT ProduktConfigID FROM qdfProduktConfigTable "
+                    "WHERE Ol IS NOT NULL AND LTRIM(RTRIM(Ol)) <> ''")
+        ol = {r["ProduktConfigID"] for r in cur.fetchall()}
+    out = []
+    for r in t:
+        if r["ConfigID"] is None:
+            continue
+        out.append(dict(
+            id=r["ID"], cfg=r["ConfigID"], client=r["ClientName"] or "",
+            status=r["Status"] or "", coment=(r["Coment"] or "").strip(),
+            ship=jdate(r["DelyveryBefoDate"]),
+            comp=", ".join(comp.get(r["ConfigID"], [])),
+            hasOl=r["ConfigID"] in ol))
+    return dict(ok=True, tasks=out, statuses=statuses, allStatuses=all_statuses)
+
+def get_task_data(task_id: int):
+    with db() as conn, conn.cursor(as_dict=True) as cur:
+        cur.execute("SELECT ConfigID, ClientName, Coment, DelyveryBefoDate, Status "
+                    "FROM qdfConfigEquipment WHERE ID = %d", task_id)
+        head = cur.fetchone()
+        if not head:
+            return None
+        cfg = head["ConfigID"]
+        cur.execute(
+            "SELECT k.ProduktNameCalc AS name, k.ProduktShifrCalc AS shifr, k.SerialNamberCalc AS ser1, "
+            "k.PIPSerN AS ser2, k.Ol AS ol, pi.Kalibr AS kalibr, pi.DataAcceptance AS dacc, k.WHItemID AS wh "
+            "FROM qdfProduktConfigTable k LEFT JOIN tblProduktItem pi ON k.WHItemID = pi.ID "
+            "WHERE k.ProduktConfigID = %d ORDER BY k.ID", cfg)
+        raw = cur.fetchall()
+    items, gVEP, gKS = [], {}, {}
+    for r in raw:
+        name = (r["name"] or "").strip()
+        shifr = (r["shifr"] or "").strip()
+        ser = (r["ser1"] or "").strip() or (r["ser2"] or "").strip()
+        is_vep = "Вторичн" in name
+        is_ks = "Кабел" in name
+        if is_vep and shifr: gVEP[shifr] = gVEP.get(shifr, 0) + 1
+        if is_ks and shifr: gKS[shifr] = gKS.get(shifr, 0) + 1
+        kal = r["kalibr"]
+        items.append(dict(
+            name=name, shifr=shifr, serial=ser, ol=bool((r["ol"] or "").strip()),
+            vep=is_vep, ks=is_ks,
+            dctl=kal.strftime("%d.%m.%Y") if isinstance(kal, (datetime, date)) and kal.year > 1900 else "",
+            acc=r["dacc"] is not None, bound=r["wh"] is not None))
+    groups = {**gVEP, **gKS}
+    return dict(
+        header=dict(cfg=cfg, client=head["ClientName"] or "", coment=(head["Coment"] or "").strip(),
+                    ship=jdate(head["DelyveryBefoDate"]), status=head["Status"] or ""),
+        items=items, groups=groups)
+
+@app.get("/api/task/{task_id}")
+def api_task(task_id: int):
+    data = get_task_data(task_id)
+    if not data:
+        return dict(ok=False, error="task not found")
+    return dict(ok=True, **data)
+
+ALLOWED_STATUSES = ["0_В разработке", "1_В производстве", "3_На ОТК"]
+
+@app.post("/api/status/{task_id}")
+async def api_status(task_id: int, request: Request):
+    body = await request.json()
+    new_status = (body.get("status") or "").strip()
+    if new_status not in ALLOWED_STATUSES or re.search(r"[<>]", new_status):
+        return dict(ok=False, error="status not allowed: " + new_status)
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("UPDATE tblConfigEquipment SET Status = %s WHERE ID = %d", (new_status, task_id))
+        cur.execute("INSERT INTO tblUpdatesHistory (UpdateTime, TableName, FieldName, OldValue, NewValue, KeyFieldID) "
+                    "VALUES (GETDATE(), 'tblConfigEquipment', 'Status', '', %s, %d)", (new_status, task_id))
+        conn.commit()
+    return dict(ok=True)
+
+@app.get("/api/findbycfg/{num}")
+def api_findbycfg(num: int):
+    with db() as conn, conn.cursor(as_dict=True) as cur:
+        cur.execute("SELECT TOP 1 ID, ConfigID, ClientName FROM qdfConfigEquipment "
+                    "WHERE ConfigID = %d ORDER BY ID", num)
+        r = cur.fetchone()
+    if not r:
+        return dict(ok=False, error="not found")
+    return dict(ok=True, id=r["ID"], cfg=r["ConfigID"], client=r["ClientName"] or "")
+
+@app.get("/api/findbyserial/{ser}")
+def api_findbyserial(ser: str):
+    ser = ser.strip()
+    with db() as conn, conn.cursor(as_dict=True) as cur:
+        cur.execute(
+            "SELECT TOP 1 ce.ID, ce.ConfigID, ce.ClientName FROM qdfProduktConfigTable k "
+            "JOIN qdfConfigEquipment ce ON ce.ConfigID = k.ProduktConfigID "
+            "WHERE k.SerialNamberCalc = %s OR k.PIPSerN = %s ORDER BY ce.ID", (ser, ser))
+        r = cur.fetchone()
+        src = "komplektaciya" if r else None
+        if not r:
+            cur.execute(
+                "SELECT TOP 1 ce.ID, ce.ConfigID, ce.ClientName FROM tblProduktItem i "
+                "JOIN tblProduktConfigTable k ON k.WHItemID = i.ID "
+                "JOIN qdfConfigEquipment ce ON ce.ConfigID = k.ProduktConfigID "
+                "WHERE i.SerialNamber = %s ORDER BY ce.ID", ser)
+            r = cur.fetchone()
+            src = "sklad" if r else None
+    if not r:
+        return dict(ok=False, error="не найден")
+    return dict(ok=True, id=r["ID"], cfg=r["ConfigID"], client=r["ClientName"] or "", source=src)
+
+# ---------------------------------------------------------------- МойСклад statuses
+
+_ms_cache = {"t": 0.0, "map": {}}
+_ms_lock = threading.Lock()
+
+def fetch_ms_map():
+    token = ms_token()
+    result = {}
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json;charset=utf-8"}
+    with httpx.Client(timeout=25, headers=headers) as cli:
+        off = 0
+        for _ in range(10):
+            r = cli.get("https://api.moysklad.ru/api/remap/1.2/entity/productiontask",
+                        params={"limit": 100, "offset": off, "expand": "state"})
+            r.raise_for_status()
+            d = r.json()
+            for pt in d.get("rows", []):
+                st = pt.get("state") or {}
+                pe = pt.get("productionEnd") or ""
+                result[str(pt.get("name"))] = {"st": st.get("name", ""), "col": str(st.get("color", "")), "pe": pe[:10]}
+            if not d.get("meta", {}).get("nextHref"):
+                break
+            off += 100
+    return result
+
+@app.get("/api/msstatus")
+def api_msstatus():
+    with _ms_lock:
+        if time.time() - _ms_cache["t"] < 10:
+            return dict(ok=True, map=_ms_cache["map"])
+    try:
+        m = fetch_ms_map()
+        with _ms_lock:
+            _ms_cache.update(t=time.time(), map=m)
+        return dict(ok=True, map=m)
+    except Exception as e:
+        return dict(ok=False, error=f"moysklad unavailable: {e}")
+
+# ---------------------------------------------------------------- план производства
+
+PLAN_NAMES = ("Вторичный электронный прибор", "Кабель соединительный", "Датчик")
+
+@app.get("/api/plan")
+def api_plan(all: str = ""):
+    q = ("SELECT m.ID, m.ProduktNameCalc AS name, m.KDIDCalc AS kd, m.ProduktShifrCalc AS shifr, "
+         "m.PartProduktCount AS cnt, ISNULL(m.PartStatus,'') AS status, m.PartDataFinish AS fin, "
+         "m.AddTime AS added, m.PartDataQC AS qc FROM qdfMain m WHERE m.ProduktNameCalc IN (%s,%s,%s) ")
+    args = PLAN_NAMES
+    if all != "1":
+        q += "AND ISNULL(m.PartStatus,'') <> '4_Завершено' "
+    q += "ORDER BY m.ID DESC"
+    with db() as conn, conn.cursor(as_dict=True) as cur:
+        cur.execute(q, args)
+        raw = cur.fetchall()
+        if raw:
+            ids = ",".join(str(r["ID"]) for r in raw)
+            cur.execute("SELECT PurtNamber AS p, COUNT(*) AS n FROM tblProduktItem "
+                        "WHERE PurtNamber IN (%s) GROUP BY PurtNamber" % ids)
+            items_cnt = {r["p"]: r["n"] for r in cur.fetchall()}
+            cur.execute("SELECT PurtNamber AS p, COUNT(*) AS n FROM tblProduktItem "
+                        "WHERE PurtNamber IN (%s) AND ItemStatus = N'0_в плане производства' "
+                        "GROUP BY PurtNamber" % ids, ())
+            plan_cnt = {r["p"]: r["n"] for r in cur.fetchall()}
+    out = []
+    for r in raw:
+        out.append(dict(id=r["ID"], name=r["name"], kd=str(r["kd"] or ""), shifr=r["shifr"],
+                        cnt=r["cnt"], status=r["status"], add=jdate(r["added"]), qc=jdate(r["qc"]),
+                        items=items_cnt.get(r["ID"], 0), plancnt=plan_cnt.get(r["ID"], 0)))
+    return dict(ok=True, items=out)
+
+@app.get("/api/plan/{batch_id}")
+def api_plan_items(batch_id: int):
+    with db() as conn, conn.cursor(as_dict=True) as cur:
+        cur.execute(
+            "SELECT i.ID AS id, ISNULL(NULLIF(p.ProduktShifr,''), m.ProduktShifrCalc) AS shifr, "
+            "ISNULL(k.ProduktConfigID,'') AS inv, ISNULL(i.ItemStatus,'') AS status, "
+            "ISNULL(NULLIF(p.Produkt,''), m.ProduktNameCalc) AS name, i.DeliveryDate AS ship, "
+            "i.ReportingPeriod AS period, i.DataAcceptance AS acc, "
+            "(SELECT MAX(h.UpdateTime) FROM tblUpdatesHistory h "
+            " JOIN tblConfigEquipment ce ON ce.ID = h.KeyFieldID "
+            " JOIN tblProduktConfigTable pct2 ON pct2.ProduktConfigID = ce.ConfigID "
+            " WHERE pct2.WHItemID = i.ID AND h.TableName='tblConfigEquipment' "
+            " AND h.FieldName='Status' AND h.NewValue LIKE N'%отгруж%') AS fact "
+            "FROM tblProduktItem i "
+            "LEFT JOIN qdfMain m ON i.PurtNamber = m.ID "
+            "LEFT JOIN tblProducts p ON i.UNKDProductID = p.ID "
+            "LEFT JOIN tblProduktConfigTable k ON i.ID = k.WHItemID "
+            "WHERE i.PurtNamber = %d ORDER BY i.ID", batch_id)
+        raw = cur.fetchall()
+    return dict(ok=True, items=[dict(
+        id=r["id"], shifr=r["shifr"] or "", inv=str(r["inv"] or ""), status=r["status"],
+        name=r["name"] or "", ship=jdate(r["ship"]), period=jdate(r["period"]),
+        acc=jdate(r["acc"]), fact=jdate(r["fact"])) for r in raw])
+
+@app.get("/api/planshifrs")
+def api_planshifrs():
+    with db() as conn, conn.cursor(as_dict=True) as cur:
+        cur.execute("SELECT ID, ProduktShifr FROM qdfProducts "
+                    "WHERE Produkt = N'Датчик' AND StatusLifeTimeProdukt = N'Действует' ORDER BY ProduktShifr")
+        raw = cur.fetchall()
+    return dict(ok=True, items=[dict(id=r["ID"], shifr=r["ProduktShifr"]) for r in raw])
+
+@app.post("/api/planadd")
+async def api_planadd(request: Request):
+    b = await request.json()
+    shifr, cnt = (b.get("shifr") or "").strip(), int(b.get("count") or 0)
+    if not shifr or cnt < 1:
+        return dict(ok=False, error="shifr and count required")
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("SELECT TOP 1 ID FROM qdfProducts WHERE ProduktShifr = %s "
+                    "AND StatusLifeTimeProdukt = N'Действует' ORDER BY ID", shifr)
+        row = cur.fetchone()
+        if not row:
+            return dict(ok=False, error=f"shifr not found or not active: {shifr}")
+        pid = row[0]
+        cur.execute("INSERT INTO tblMain (PartProduktCount, PartLost, PurtProduktID, ProductGroup, "
+                    "WorkCenter, AddTime, Favorites, Dead, UserName) "
+                    "OUTPUT INSERTED.ID VALUES (%d, %d, %d, N'ВЭП', N'Электро', GETDATE(), 0, 0, 'webapp')",
+                    (cnt, cnt, pid))
+        new_id = cur.fetchone()[0]
+        for _ in range(cnt):
+            cur.execute("INSERT INTO tblProduktItem (PurtNamber, ItemStatus, DataAdd, UNKDProductID, "
+                        "InvoiceLinkID, UserName) VALUES (%d, N'0_в плане производства', GETDATE(), %d, 0, 'webapp')",
+                        (new_id, pid))
+        conn.commit()
+    return dict(ok=True, id=new_id, count=cnt, shifr=shifr)
+
+ST_PRINYAT = "2_принят"
+ST_PLAN = "0_в плане производства"
+ST_SHIPPED_PREFIX = "4_отгружен"
+
+def batch_is_allowed(cur, batch_id):
+    cur.execute("SELECT COUNT(*) FROM qdfMain WHERE ID = %d AND ProduktNameCalc IN (%s,%s,%s)",
+                (batch_id,) + PLAN_NAMES)
+    return cur.fetchone()[0] > 0
+
+@app.post("/api/planaccept")
+async def api_planaccept(request: Request):
+    b = await request.json()
+    bid = int(b.get("id") or 0)
+    finish = b.get("finish") is True
+    date_mode = (b.get("date") or "").strip()
+    force = b.get("force") is True
+    silent = b.get("silent") is True
+    if not re.fullmatch(r"|fact|\d{4}-\d{2}-\d{2}", date_mode):
+        return dict(ok=False, error="bad date")
+    if bid < 1:
+        return dict(ok=False, error="id required")
+    fact_expr = ("(SELECT MAX(h.UpdateTime) FROM tblUpdatesHistory h "
+                 "JOIN tblConfigEquipment ce ON ce.ID = h.KeyFieldID "
+                 "JOIN tblProduktConfigTable pct ON pct.ProduktConfigID = ce.ConfigID "
+                 "WHERE pct.WHItemID = tblProduktItem.ID AND h.TableName='tblConfigEquipment' "
+                 "AND h.FieldName='Status' AND h.NewValue LIKE N'%отгруж%')")
+    if date_mode == "fact":
+        date_set = fact_expr
+        extra = f" AND {fact_expr} IS NOT NULL AND (ItemStatus IS NULL OR ItemStatus NOT LIKE '{ST_SHIPPED_PREFIX}%')"
+    elif date_mode:
+        date_set = f"'{date_mode}'"
+        extra = ""
+    else:
+        date_set = "GETDATE()"
+        extra = ""
+    guard = "" if force else f" AND (ItemStatus IS NULL OR ItemStatus <> N'{ST_PRINYAT}')"
+    user_set = "" if (silent or date_mode) else ", UserName = 'webapp'"
+    with db() as conn, conn.cursor() as cur:
+        if not batch_is_allowed(cur, bid):
+            return dict(ok=False, error="webapp can only modify VEP/Datchik/Kabel batches")
+        cur.execute(f"UPDATE tblProduktItem SET ItemStatus = N'{ST_PRINYAT}', "
+                    f"DataAcceptance = {date_set}, ReportingPeriod = {date_set}, "
+                    f"LocationID = 3{user_set} WHERE PurtNamber = %d{guard}{extra}", bid)
+        n_items = cur.rowcount
+        cur.execute("SELECT COUNT(*) FROM tblProduktItem WHERE PurtNamber = %d", bid)
+        n_total = cur.fetchone()[0]
+        if date_mode == "fact":
+            qc_set = f"({fact_expr.replace('tblProduktItem.ID', 'i3.ID')})".replace(
+                "MAX(h.UpdateTime)",
+                "MAX(h.UpdateTime)")  # см. ниже: отдельный подзапрос по партии
+            qc_set = ("(SELECT CAST(MAX(h.UpdateTime) AS date) FROM tblUpdatesHistory h "
+                      "JOIN tblConfigEquipment ce ON ce.ID = h.KeyFieldID "
+                      "JOIN tblProduktConfigTable pct3 ON pct3.ProduktConfigID = ce.ConfigID "
+                      "JOIN tblProduktItem i3 ON pct3.WHItemID = i3.ID "
+                      "WHERE i3.PurtNamber = %d AND h.TableName='tblConfigEquipment' "
+                      "AND h.FieldName='Status' AND h.NewValue LIKE N'%%отгруж%%')" % bid)
+        elif date_mode:
+            qc_set = f"CAST('{date_mode}' AS date)"
+        else:
+            qc_set = "CAST(GETDATE() AS date)"
+        if date_mode:
+            cur.execute(f"UPDATE tblMain SET PartDataQC = {qc_set} WHERE ID = %d", bid)
+        else:
+            st_fin = "4_Завершено" if finish else "3_На приемке"
+            cur.execute(f"UPDATE tblMain SET PartStatus = N'{st_fin}', PartDataQC = {qc_set} WHERE ID = %d", bid)
+        conn.commit()
+    return dict(ok=True, items=n_items, total=n_total)
+
+@app.post("/api/planunaccept")
+async def api_planunaccept(request: Request):
+    b = await request.json()
+    bid = int(b.get("id") or 0)
+    silent = b.get("silent") is True
+    user_set = "" if silent else ", UserName = 'webapp'"
+    with db() as conn, conn.cursor() as cur:
+        if not batch_is_allowed(cur, bid):
+            return dict(ok=False, error="webapp can only modify VEP/Datchik/Kabel batches")
+        cur.execute(f"UPDATE tblProduktItem SET ItemStatus = N'{ST_PLAN}', DataAcceptance = NULL, "
+                    f"LocationID = NULL{user_set} WHERE PurtNamber = %d AND ItemStatus = N'{ST_PRINYAT}'", bid)
+        n = cur.rowcount
+        cur.execute("UPDATE tblMain SET PartStatus = '', PartDataQC = NULL WHERE ID = %d", bid)
+        conn.commit()
+    return dict(ok=True, items=n)
+
+@app.post("/api/plandel")
+async def api_plandel(request: Request):
+    b = await request.json()
+    bid = int(b.get("id") or 0)
+    force = b.get("force") is True
+    with db() as conn, conn.cursor() as cur:
+        if not force:
+            cur.execute("SELECT p.Produkt FROM tblMain m JOIN qdfProducts p ON m.PurtProduktID = p.ID "
+                        "WHERE m.ID = %d", bid)
+            row = cur.fetchone()
+            if not row or row[0] != "Датчик":
+                return dict(ok=False, error=f"only Datchik batches can be deleted (this is: {row[0] if row else '?'})")
+        if not batch_is_allowed(cur, bid):
+            return dict(ok=False, error="webapp can only modify VEP/Datchik/Kabel batches")
+        cur.execute("SELECT COUNT(*) FROM tblProduktConfigTable WHERE WHItemID IN "
+                    "(SELECT ID FROM tblProduktItem WHERE PurtNamber = %d)", bid)
+        bound = cur.fetchone()[0]
+        if bound:
+            return dict(ok=False, error=f"batch has {bound} item(s) bound to tasks")
+        cur.execute("DELETE FROM tblProduktItem WHERE PurtNamber = %d", bid)
+        cur.execute("DELETE FROM tblMain WHERE ID = %d", bid)
+        conn.commit()
+    return dict(ok=True, deleted=1)
+
+@app.post("/api/planstatus")
+async def api_planstatus(request: Request):
+    b = await request.json()
+    bid, status = int(b.get("id") or 0), (b.get("status") or "").strip()
+    if status and not re.fullmatch(r"\d+(\.\d+)?_.*", status):
+        return dict(ok=False, error="bad status")
+    if len(status) > 100:
+        return dict(ok=False, error="bad status")
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("UPDATE tblMain SET PartStatus = %s WHERE ID = %d", (status, bid))
+        conn.commit()
+    return dict(ok=True)
+
+@app.post("/api/planfixperiod")
+async def api_planfixperiod(request: Request):
+    b = await request.json()
+    bid = int(b.get("id") or 0)
+    with db() as conn, conn.cursor() as cur:
+        if not batch_is_allowed(cur, bid):
+            return dict(ok=False, error="webapp can only modify VEP/Datchik/Kabel batches")
+        cur.execute("UPDATE tblProduktItem SET ReportingPeriod = DataAcceptance "
+                    "WHERE PurtNamber = %d AND DataAcceptance IS NOT NULL", bid)
+        n = cur.rowcount
+        conn.commit()
+    return dict(ok=True, items=n)
+
+@app.get("/api/planstats")
+def api_planstats(to: str = "2100-01-01", pip: str = "",
+                  from_: str = Query("2000-01-01", alias="from")):
+    names = PLAN_NAMES + (("Первичный измерительный преобразователь",) if pip == "1" else ())
+    ph = ",".join(["%s"] * len(names))
+    with db() as conn, conn.cursor(as_dict=True) as cur:
+        cur.execute(f"SELECT m.ProduktNameCalc AS name, m.ProduktShifrCalc AS shifr, COUNT(*) AS cnt "
+                    f"FROM tblProduktItem i JOIN qdfMain m ON i.PurtNamber = m.ID "
+                    f"WHERE i.DataAcceptance IS NOT NULL AND i.DataAcceptance >= %s AND i.DataAcceptance < %s "
+                    f"AND m.ProduktNameCalc IN ({ph}) "
+                    f"GROUP BY m.ProduktNameCalc, m.ProduktShifrCalc ORDER BY m.ProduktNameCalc, COUNT(*) DESC",
+                    (from_, to) + names)
+        raw = cur.fetchall()
+    return dict(ok=True, items=[dict(name=r["name"], shifr=r["shifr"], cnt=r["cnt"]) for r in raw],
+                **{"from": from_, "to": to})
+
+# приёмка связанных изделий задания
+@app.post("/api/acceptlinked/{task_id}")
+def api_acceptlinked(task_id: int):
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("SELECT ConfigID FROM qdfConfigEquipment WHERE ID = %d", task_id)
+        row = cur.fetchone()
+        if not row:
+            return dict(ok=False, error="task not found")
+        cfg = row[0]
+        name_ph = ",".join(["%s"] * 3)
+        cur.execute(f"UPDATE tblProduktItem SET ItemStatus = N'{ST_PRINYAT}', DataAcceptance = GETDATE(), "
+                    f"ReportingPeriod = GETDATE(), LocationID = 3, UserName = 'webapp' "
+                    f"WHERE ID IN (SELECT WHItemID FROM tblProduktConfigTable "
+                    f"WHERE ProduktConfigID = %s AND WHItemID IS NOT NULL) "
+                    f"AND (ItemStatus IS NULL OR ItemStatus <> N'{ST_PRINYAT}') "
+                    f"AND (ItemStatus IS NULL OR ItemStatus NOT LIKE '{ST_SHIPPED_PREFIX}%') "
+                    f"AND EXISTS (SELECT 1 FROM tblProduktItem i2 "
+                    f"LEFT JOIN tblProducts p ON p.ID = i2.UNKDProductID "
+                    f"LEFT JOIN qdfMain m ON m.ID = i2.PurtNamber WHERE i2.ID = tblProduktItem.ID "
+                    f"AND (p.Produkt IN ({name_ph}) OR m.ProduktNameCalc IN ({name_ph})))",
+                    (cfg,) + PLAN_NAMES + PLAN_NAMES)
+        n_items = cur.rowcount
+        cur.execute(f"UPDATE tblMain SET PartDataQC = CAST(GETDATE() AS date), PartStatus = N'3_На приемке' "
+                    f"WHERE ID IN (SELECT DISTINCT i.PurtNamber FROM tblProduktItem i "
+                    f"WHERE i.ID IN (SELECT WHItemID FROM tblProduktConfigTable "
+                    f"WHERE ProduktConfigID = %s AND WHItemID IS NOT NULL) AND i.PurtNamber IS NOT NULL) "
+                    f"AND ISNULL(PartStatus,'') <> N'4_Завершено'", (cfg,))
+        n_batches = cur.rowcount
+        conn.commit()
+    return dict(ok=True, items=n_items, batches=n_batches, cfg=cfg)
+
+# ---------------------------------------------------------------- проливные (встроено)
+
+@app.get("/api/proliv/{serial}")
+def api_proliv(serial: str, refresh: str = ""):
+    sys.path.insert(0, str(ROOT))
+    import proliv
+    store = ROOT / "proliv_data" / f"{serial}.json"
+    if refresh != "1":
+        if store.exists():
+            return json.loads(store.read_text(encoding="utf-8"))
+        return dict(found=False, serial=serial, path="", nocache=True)
+    files = proliv.load_index()
+    hits = [p for p in files if serial in os.path.basename(p)]
+    rev = [p for p in hits if "обратное" in os.path.basename(p).lower()]
+    main = [p for p in hits if p not in rev]
+    result = dict(found=False, serial=serial, path="")
+    pick = sorted(main, key=lambda p: (0 if " - ОК" in os.path.basename(p) else 1, p))
+    if pick:
+        result.update(found=True, path=pick[0], **proliv.parse(pick[0]))
+    if rev:
+        pickr = sorted(rev, key=lambda p: (0 if " - ОК" in os.path.basename(p) else 1, p))
+        result["reverse"] = dict(found=True, path=pickr[0], **proliv.parse(pickr[0]))
+    else:
+        result["reverse"] = dict(found=False, path="")
+    store.parent.mkdir(exist_ok=True)
+    store.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+    return result
+
+@app.get("/api/prolivpdf/{serial}")
+def api_prolivpdf(serial: str, rev: str = ""):
+    store = ROOT / "proliv_data" / f"{serial}.json"
+    pdf = ROOT / "proliv_data" / (f"{serial}{'_rev' if rev == '1' else ''}.pdf")
+    src = ""
+    if store.exists():
+        d = json.loads(store.read_text(encoding="utf-8"))
+        src = (d.get("reverse") or {}).get("path", "") if rev == "1" else d.get("path", "")
+    if not src or not os.path.exists(src):
+        return dict(ok=False, error="proliv not found")
+    if not pdf.exists():
+        subprocess.run([SOFFICE, "--headless", "--convert-to", "pdf", "--outdir",
+                        str(ROOT / "proliv_data"), src], capture_output=True, timeout=120)
+        made = ROOT / "proliv_data" / (Path(src).stem + ".pdf")
+        if made.exists():
+            made.replace(pdf)
+    if pdf.exists():
+        return Response(pdf.read_bytes(), media_type="application/pdf")
+    return dict(ok=False, error="conversion failed")
+
+# ---------------------------------------------------------------- op/* -> PS scripts
+
+@app.post("/api/op/{op}/{task_id}")
+async def api_op(op: str, task_id: int, request: Request):
+    body = {}
+    try:
+        body = await request.json()
+    except Exception:
+        pass
+    import ms_ops
+    direct = {
+        "create": lambda: ms_ops.sync_task(task_id),
+        "serials": lambda: ms_ops.add_serials(task_id),
+        "update": lambda: ms_ops.update_comment_ol(task_id),
+    }
+    if op in direct:
+        try:
+            code, out = direct[op]()
+            return dict(ok=code == 0, exit=code, output=out)
+        except Exception as e:
+            return dict(ok=False, exit=1, output=f"ms_ops error: {e}")
+    if op == "kompl":
+        shifr, cnt = body.get("shifr", "").strip(), int(body.get("count") or 0)
+        if not shifr or cnt < 1:
+            return dict(ok=False, exit=1, output="shifr and count are required")
+        try:
+            code, out = ms_ops.add_kompl(task_id, shifr, cnt)
+        except Exception as e:
+            return dict(ok=False, exit=1, output=f"ms_ops error: {e}")
+        return dict(ok=code == 0, exit=code, output=out)
+    if op == "remove":
+        shifr, empty = body.get("shifr", "").strip(), body.get("empty") is True
+        try:
+            code, out = ms_ops.remove_kompl(task_id, shifr or None, empty)
+        except Exception as e:
+            return dict(ok=False, exit=1, output=f"ms_ops error: {e}")
+        return dict(ok=code == 0, exit=code, output=out)
+    mapping = {
+        "labels": (None, None),
+    }
+    if op == "labels":
+        templates = [t for t in (body.get("templates") or []) if t in ("ske01", "die")]
+        if not templates:
+            return dict(ok=False, exit=1, output="pick at least one template (ske01, die)")
+        code, out = run_ps(ROOT / "print_labels.ps1", ["-TaskId", str(task_id), "-Templates", "|".join(templates)])
+        return dict(ok=code == 0, exit=code, output=out)
+    if op == "kompl":
+        shifr, cnt = body.get("shifr", "").strip(), int(body.get("count") or 0)
+        if not shifr or cnt < 1:
+            return dict(ok=False, exit=1, output="shifr and count are required")
+        code, out = run_ps(SCRIPTS / "add_kompl.ps1", ["-TaskId", str(task_id), "-Shifr", shifr, "-Count", str(cnt)])
+        return dict(ok=code == 0, exit=code, output=out)
+    if op == "remove":
+        shifr, empty = body.get("shifr", "").strip(), body.get("empty") is True
+        args = ["-TaskId", str(task_id)]
+        if empty:
+            args.append("-Empty")
+        else:
+            if not shifr:
+                return dict(ok=False, exit=1, output="shifr is required")
+            args += ["-Shifr", shifr]
+        code, out = run_ps(SCRIPTS / "remove_kompl.ps1", args)
+        return dict(ok=code == 0, exit=code, output=out)
+    if op not in mapping:
+        return dict(ok=False, exit=1, output=f"unknown op {op}")
+    script, args = mapping[op]
+    code, out = run_ps(SCRIPTS / script, args)
+    return dict(ok=code == 0, exit=code, output=out)
+
+# ---------------------------------------------------------------- прошивка СКЭ
+
+flash_state = {"busy": False, "file": None}
+
+@app.post("/api/flash-ske")
+async def api_flash_ske(request: Request):
+    b = await request.json()
+    serial = (b.get("serial") or "").strip()
+    version = (b.get("version") or "").strip()
+    port = (b.get("port") or "").strip()
+    lm = b.get("lm") is True
+    prol = b.get("proliv") or {}
+    if not serial or not version or not prol.get("found"):
+        return dict(ok=False, error="serial, version and proliv data required")
+    volt = "220V"
+    ident = ""
+    if port:
+        p = subprocess.run(["python", str(OWEN / "identify_pr200.py"), port, "--json"],
+                           capture_output=True, timeout=30)
+        try:
+            ident = json.loads(p.stdout.decode("utf-8", errors="replace"))
+            volt = {"PR200DCA": "24V", "PR200ACA": "220V"}.get(ident.get("model", ""), "220V")
+        except Exception:
+            pass
+    src = OWEN / "ske01" / f"V2.02.{version}_{volt}_replicator.exe"
+    if not src.exists():
+        src = OWEN / "ske01" / f"V2.02.{version}_220V_replicator.exe"
+    out_dir = Path(os.environ.get("TEMP", ".")) / "ske_flash"
+    out_dir.mkdir(exist_ok=True)
+    stamp = datetime.now().strftime("%H%M%S")
+    out_exe = out_dir / f"SKE_{version}_{volt}_{serial}_{stamp}.exe"
+    q20 = prol["q_lm"] if lm else prol["q_m3h"]
+    lines = [f"_InZn={serial}", "_In4mA=0", f"_In20mA={q20}"]
+    for i in range(1, 7):
+        lines.append(f"_InK{i}={round(float(proliv[f'K{i}']), 3)}")
+        lines.append(f"_InFk{i}={proliv[f'F{i}']}")
+    lines.append(f"_InМаксРасход-лмин={proliv['q_lm']}")
+    lines.append(f"_IN-Мкуб_or_Л={'0' if lm else '1'}")
+    varfile = out_dir / "vars.txt"
+    varfile.write_text("\n".join(lines), encoding="utf-8")
+    p = subprocess.run(["python", str(ROOT / "flash_ske.py"), str(src), str(out_exe), str(varfile)],
+                       capture_output=True, timeout=60)
+    patch_out = p.stdout.decode("utf-8", errors="replace") + p.stderr.decode("utf-8", errors="replace")
+    if p.returncode != 0 or not out_exe.exists():
+        return dict(ok=False, error="patch failed", output=patch_out.strip())
+    if volt == "24V":
+        conv = out_dir / ("conv_" + out_exe.name)
+        p2 = subprocess.run(["python", str(OWEN / "convert_supply.py"), str(out_exe), str(conv), "24V"],
+                            capture_output=True, timeout=60)
+        if p2.returncode == 0 and conv.exists():
+            out_exe.unlink()
+            conv.replace(out_exe)
+    if not port:
+        return dict(ok=True, output=patch_out + "\n(выбери порт ПР200 для прошивки)", exe=str(out_exe), flashed=False)
+
+    def worker():
+        flash_state["busy"] = True
+        outf = out_dir / "flash_output.txt"
+        outf.write_text("", encoding="utf-8")
+        flash_state["file"] = outf
+        with outf.open("a", encoding="utf-8") as f:
+            subprocess.run([str(out_exe), f"-PORTNAME:{port}", "-ADDRESS:16", "-silent"],
+                           stdout=f, stderr=subprocess.STDOUT, timeout=600)
+        flash_state["busy"] = False
+
+    threading.Thread(target=worker, daemon=True).start()
+    return dict(ok=True, output=patch_out, exe=str(out_exe), flashed=True)
+
+@app.get("/api/flash-status")
+def api_flash_status():
+    f = flash_state.get("file")
+    if not f or not f.exists():
+        return dict(ok=True, done=True, output="")
+    return dict(ok=True, done=not flash_state["busy"], output=f.read_text(encoding="utf-8", errors="replace"))
+
+# ---------------------------------------------------------------- serials stores
+
+def _serial_store(name):
+    return ROOT / name
+
+@app.get("/api/flashserials")
+def api_flashserials():
+    return dict(ok=True, data=read_json_store(_serial_store("flash_serials.json"), {}))
+
+@app.post("/api/flashserial")
+async def api_flashserial(request: Request):
+    b = await request.json()
+    p = _serial_store("flash_serials.json")
+    data = read_json_store(p, {})
+    serials = b.get("serials") or ([b["serial"]] if b.get("serial") else [])
+    ts = datetime.now().strftime("%d.%m.%Y")
+    if b.get("clear"):
+        for s in serials:
+            data.pop(s, None)
+    else:
+        for s in serials:
+            data[s] = ts
+    write_json_store(p, data)
+    return dict(ok=True)
+
+@app.get("/api/labelserials")
+def api_labelserials():
+    return dict(ok=True, data=read_json_store(_serial_store("label_serials.json"), {}))
+
+@app.post("/api/labelserial")
+async def api_labelserial(request: Request):
+    b = await request.json()
+    p = _serial_store("label_serials.json")
+    data = read_json_store(p, {})
+    serials = b.get("serials") or ([b["serial"]] if b.get("serial") else [])
+    ts = datetime.now().strftime("%d.%m.%Y")
+    if b.get("clear"):
+        for s in serials:
+            data.pop(s, None)
+    else:
+        for s in serials:
+            data[s] = ts
+    write_json_store(p, data)
+    return dict(ok=True)
+
+@app.post("/api/labelcustom")
+async def api_labelcustom(request: Request):
+    b = await request.json()
+    serials = [s.strip() for s in (b.get("serials") or []) if s.strip()]
+    if not serials:
+        return dict(ok=False, output="нет серийных номеров")
+    code, out = run_ps(ROOT / "print_labels_custom.ps1", ["-Serials", ",".join(serials)])
+    return dict(ok=code == 0, output=out)
+
+@app.get("/api/labelprint/{task_id}")
+def api_labelprint(task_id: int):
+    code, out = run_ps(ROOT / "print_labels.ps1", ["-TaskId", str(task_id)])
+    return dict(ok=code == 0, output=out)
+
+# ---------------------------------------------------------------- Modbus / OWEN / printer
+
+@app.get("/api/modbus/ports")
+def api_modbus_ports():
+    sys.path.insert(0, str(ROOT))
+    import modbus
+    return dict(ports=modbus.list_ports())
+
+@app.post("/api/modbus/read")
+async def api_modbus_read(request: Request):
+    b = await request.json()
+    sys.path.insert(0, str(ROOT))
+    import modbus
+    return modbus.read_reg(b["port"], int(b.get("baud", 9600)), int(b.get("addr", 1)),
+                           int(b.get("reg", 512)), int(b.get("count", 1)))
+
+@app.post("/api/identify-pr200")
+async def api_identify_pr200(request: Request):
+    b = await request.json()
+    port = (b.get("port") or "").strip()
+    if not port:
+        return dict(error="port required")
+    p = subprocess.run(["python", str(OWEN / "identify_pr200.py"), port, "--json"],
+                       capture_output=True, timeout=30)
+    try:
+        return json.loads(p.stdout.decode("utf-8", errors="replace"))
+    except Exception:
+        return dict(error=p.stderr.decode("utf-8", errors="replace")[:200])
+
+@app.get("/api/printer-status")
+def api_printer_status():
+    code, out = run_ps(PRINTER_SKILL / "printer-status.ps1", timeout=60)
+    return dict(ok=code == 0, raw=out)
+
+@app.post("/api/printer-query")
+async def api_printer_query(request: Request):
+    code, out = run_ps(ROOT / "printer-query.ps1", timeout=120)
+    return dict(ok=code == 0, raw=out)
+
+# ---------------------------------------------------------------- OL pdf / journal
+
+@app.get("/api/olpdf/{task_id}")
+def api_olpdf(task_id: int):
+    import ms_ops
+    ol_dir = ROOT / "ol_cache"
+    ol_dir.mkdir(exist_ok=True)
+    pdf = ol_dir / f"{task_id}.pdf"
+    if not pdf.exists():
+        out = ms_ops.Out()
+        with ms_ops.db() as conn, conn.cursor(as_dict=True) as cur:
+            head = ms_ops.sql_task_header(cur, task_id)
+            if not head:
+                return dict(ok=False, error="task not found")
+            built = ms_ops.build_ol(task_id, head["ConfigID"], cur, out)
+        if built:
+            built.replace(pdf)
+        else:
+            return dict(ok=False, error="ol build failed: " + out.text[-300:])
+    return Response(pdf.read_bytes(), media_type="application/pdf")
+
+@app.post("/api/log")
+async def api_log(request: Request):
+    b = await request.json()
+    line, tag = b.get("line", ""), b.get("tag", "app")
+    if line:
+        with open(ROOT / "journal.log", "a", encoding="utf-8") as f:
+            f.write(f"[{datetime.now():%Y-%m-%d %H:%M:%S}] [{tag}] {line}\n")
+    return dict(ok=True)
+
+@app.get("/api/journal")
+def api_journal():
+    p = ROOT / "journal.log"
+    text = p.read_text(encoding="utf-8") if p.exists() else "journal is empty"
+    return PlainTextResponse(text, media_type="text/plain; charset=utf-8")
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="127.0.0.1", port=8088)

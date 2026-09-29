@@ -585,6 +585,15 @@ def create_production_order(batch_id):
         if not plan:
             out.w(f"ERROR: no processing plan for shifr {shifr} (tried '(Weipu)' suffix)")
             return 1, out.text
+        # материалы из техкарты: positions с пересчётом количества на объём партии + резерв
+        # (API не автозаполняет материалы из карты и не даёт дописать их позже -
+        # только одним куском в момент создания; reserve - поле каждой позиции)
+        plan_mats = cli.get(f"{API}/entity/processingplan/{plan['id']}/materials").json().get("rows", [])
+        positions = []
+        for m in plan_mats:
+            q = round(m.get("quantity", 0) * cnt, 4)
+            positions.append({"assortment": {"meta": m["assortment"]["meta"]},
+                              "quantity": q, "reserve": q})
         payload = {
             "name": str(batch_id),
             "quantity": cnt,
@@ -592,6 +601,7 @@ def create_production_order(batch_id):
                                         "mediaType": "application/json"}},
             "organization": {"meta": {"href": f"{API}/entity/{ORG}", "type": "organization",
                                       "mediaType": "application/json"}},
+            "positions": positions,
             # склад НЕ передаём сознательно: остаётся склад по умолчанию (из карты/настроек)
         }
         r = cli.post(f"{API}/entity/processingorder", json=payload)
@@ -600,7 +610,9 @@ def create_production_order(batch_id):
             out.w(r.text[:400])
             return 1, out.text
         d = r.json()
-        out.w(f"CREATED заказ name={d['name']} qty={d.get('quantity')} plan={plan['name']}")
+        saved = cli.get(f"{API}/entity/processingorder/{d['id']}/positions").json().get("rows", [])
+        out.w(f"CREATED заказ name={d['name']} qty={d.get('quantity')} plan={plan['name']} "
+              f"materials={len(saved)} (зарезервировано)")
         out.w(f"LINK: https://online.moysklad.ru/app/#processingorder/edit?id={d['id']}")
     return 0, out.text
 

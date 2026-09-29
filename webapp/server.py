@@ -68,13 +68,17 @@ def write_json_store(p: Path, data):
     p.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
 
 def run_ps(script: Path, args=None, timeout=900):
-    """Запуск PS-скрипта; вывод UTF-8 (скрипты сами ставят OutputEncoding)."""
-    cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)] + (args or [])
+    """Запуск PS-скрипта. Обёртка -Command ставит [Console]::OutputEncoding=UTF8,
+    иначе PowerShell пишет консольную кодировку (cp866) и русский вывод ломается."""
+    ps_parts = ["[Console]::OutputEncoding = [Text.Encoding]::UTF8; & '" + str(script) + "'"]
+    for a in (args or []):
+        ps_parts.append("'" + str(a).replace("'", "''") + "'")
+    cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", " ".join(ps_parts)]
     env = {**os.environ, "SQL_PASSWORD": SQL["password"]}
     p = subprocess.run(cmd, capture_output=True, timeout=timeout, cwd=str(ROOT), env=env)
     out = (p.stdout or b"").decode("utf-8", errors="replace")
     err = (p.stderr or b"").decode("utf-8", errors="replace")
-    return p.returncode, (out + ("\n" + err if err.strip() else "")).strip()
+    return p.returncode, (out + (chr(10) + err if err.strip() else "")).strip()
 
 # ---------------------------------------------------------------- static
 
@@ -839,6 +843,91 @@ async def api_identify_pr200(request: Request):
         return json.loads(p.stdout.decode("utf-8", errors="replace"))
     except Exception:
         return dict(error=p.stderr.decode("utf-8", errors="replace")[:200])
+
+# --- printer: event-driven (no polling) ---
+# Windows сама сообщает об изменении дерева USB-устройств (WMI Win32_DeviceChangeEvent).
+# Фоновый поток ждёт событие -> debounce -> снимок статуса -> push всем SSE-подписчикам.
+_printer_state = {"snap": None, "t": 0.0}
+_printer_subs = set()
+_printer_lock = threading.Lock()
+_printer_loop = None
+
+WATCHER_PS = """
+$q = New-Object System.Management.WqlEventQuery 'SELECT * FROM Win32_DeviceChangeEvent'
+$w = New-Object System.Management.ManagementEventWatcher $q
+$null = $w.WaitForNextEvent()
+Write-Output 'dev'
+"""
+
+def printer_snapshot():
+    code, out = run_ps(PRINTER_SKILL / "printer-status.ps1", timeout=60)
+    snap = dict(ok=code == 0, raw=out)
+    with _printer_lock:
+        _printer_state.update(snap=snap, t=time.time())
+    return snap
+
+def printer_push(snap):
+    with _printer_lock:
+        subs = list(_printer_subs)
+    loop = _printer_loop
+    if loop is None:
+        return
+    for q in subs:
+        try:
+            loop.call_soon_threadsafe(q.put_nowait, snap)
+        except Exception:
+            pass
+
+def wait_usb_change():
+    """Блокируется до первого изменения дерева устройств (любое USB и т.п.)."""
+    try:
+        subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", WATCHER_PS],
+            capture_output=True, timeout=3600)
+    except Exception:
+        time.sleep(5)  # ворчер упал — подождать и перезапуститься
+
+def printer_broadcaster():
+    import asyncio as _a
+    global _printer_loop
+    _printer_loop = asyncio.get_event_loop()
+    while True:
+        wait_usb_change()
+        time.sleep(3)  # debounce: драйверы должны осесть
+        snap = printer_snapshot()
+        printer_push(snap)
+
+@app.on_event("startup")
+async def _start_printer_broadcaster():
+    threading.Thread(target=printer_broadcaster, daemon=True).start()
+
+@app.get("/api/printer-events")
+async def api_printer_events():
+    import asyncio
+    from fastapi.responses import StreamingResponse
+
+    q = asyncio.Queue()
+    with _printer_lock:
+        _printer_subs.add(q)
+        last, t0 = _printer_state["snap"], _printer_state["t"]
+
+    async def gen():
+        try:
+            # свежий снимок (или пустая заглушка) сразу при подключении
+            if last is None or time.time() - t0 > 120:
+                snap = await asyncio.to_thread(printer_snapshot)
+            else:
+                snap = last
+            yield "data: " + json.dumps(snap, ensure_ascii=False) + chr(10) + chr(10)
+            while True:
+                snap = await q.get()
+                yield "data: " + json.dumps(snap, ensure_ascii=False) + chr(10) + chr(10)
+        finally:
+            with _printer_lock:
+                _printer_subs.discard(q)
+
+    return StreamingResponse(gen(), media_type="text/event-stream")
+
 
 @app.get("/api/printer-status")
 def api_printer_status():

@@ -861,7 +861,7 @@ Write-Output 'dev'
 """
 
 def printer_snapshot():
-    code, out = run_ps(PRINTER_SKILL / "printer-status.ps1", timeout=60)
+    code, out = run_ps(PRINTER_SKILL / "printer-status.ps1", timeout=90)
     snap = dict(ok=code == 0, raw=out)
     with _printer_lock:
         _printer_state.update(snap=snap, t=time.time())
@@ -911,14 +911,25 @@ def wait_usb_change():
             _watcher_proc = None
 
 def printer_broadcaster():
+    # поток живёт всегда: любое исключение (в т.ч. таймаут PS-скрипта в момент
+    # enumeration свежеподключённого устройства) логируется и цикл продолжается
     while True:
-        wait_usb_change()
-        time.sleep(3)  # debounce: драйверы должны осесть
-        with _printer_lock:
-            if time.time() - _printer_state["t"] < 8:
-                continue  # троттлинг: недавний снимок — событие дубль
-        snap = printer_snapshot()
-        printer_push(snap)
+        try:
+            wait_usb_change()
+            time.sleep(4)  # debounce: PnP/драйверы должны осесть
+            with _printer_lock:
+                if time.time() - _printer_state["t"] < 8:
+                    continue  # троттлинг: недавний снимок — событие дубль
+            try:
+                snap = printer_snapshot()
+            except Exception:
+                # самый тяжёлый момент (устройство только появилось) — дать время и повторить раз
+                time.sleep(10)
+                snap = printer_snapshot()
+            printer_push(snap)
+        except Exception as e:
+            print("printer_broadcaster cycle failed:", repr(e), flush=True)
+            time.sleep(15)
 
 @app.on_event("startup")
 async def _start_printer_broadcaster():
@@ -965,7 +976,7 @@ async def api_printer_events():
 
 @app.get("/api/printer-status")
 def api_printer_status():
-    code, out = run_ps(PRINTER_SKILL / "printer-status.ps1", timeout=60)
+    code, out = run_ps(PRINTER_SKILL / "printer-status.ps1", timeout=90)
     return dict(ok=code == 0, raw=out)
 
 @app.post("/api/printer-query")

@@ -661,7 +661,7 @@ async def api_flash_ske(request: Request):
     ident = ""
     if port:
         p = subprocess.run(["python", str(OWEN / "identify_pr200.py"), port, "--json"],
-                           capture_output=True, timeout=30)
+                           capture_output=True, timeout=30, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
         try:
             ident = json.loads(p.stdout.decode("utf-8", errors="replace"))
             volt = {"PR200DCA": "24V", "PR200ACA": "220V"}.get(ident.get("model", ""), "220V")
@@ -705,14 +705,14 @@ async def api_flash_ske(request: Request):
     varfile = out_dir / "vars.txt"
     varfile.write_text("\n".join(lines), encoding="utf-8")
     p = subprocess.run(["python", str(ROOT / "flash_ske.py"), str(src), str(out_exe), str(varfile)],
-                       capture_output=True, timeout=60)
+                       capture_output=True, timeout=60, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
     patch_out = p.stdout.decode("utf-8", errors="replace") + p.stderr.decode("utf-8", errors="replace")
     if p.returncode != 0 or not out_exe.exists():
         return dict(ok=False, error="patch failed", output=patch_out.strip())
     if volt == "24V":
         conv = out_dir / ("conv_" + out_exe.name)
         p2 = subprocess.run(["python", str(OWEN / "convert_supply.py"), str(out_exe), str(conv), "24V"],
-                            capture_output=True, timeout=60)
+                            capture_output=True, timeout=60, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
         if p2.returncode == 0 and conv.exists():
             out_exe.unlink()
             conv.replace(out_exe)
@@ -860,7 +860,7 @@ async def api_identify_pr200(request: Request):
     if not port:
         return dict(error="port required")
     p = subprocess.run(["python", str(OWEN / "identify_pr200.py"), port, "--json"],
-                       capture_output=True, timeout=30)
+                       capture_output=True, timeout=30, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
     try:
         return json.loads(p.stdout.decode("utf-8", errors="replace"))
     except Exception:

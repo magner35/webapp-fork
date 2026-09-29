@@ -1564,7 +1564,14 @@ function mbSetHb(state, txt) {
     el.title = "";
   }
 }
+let mbPollBusy = false; // не слать новый запрос, пока предыдущий не вернулся
 async function mbPoll(silent) {
+  if (!mbConnected || mbPollBusy) return false;
+  mbPollBusy = true;
+  try { return await mbPollInner(silent); }
+  finally { mbPollBusy = false; }
+}
+async function mbPollInner(silent) {
   if (!mbConnected) return false;
   const port = $("#mb-port").value;
   const baud = parseInt($("#mb-baud").value, 10);
@@ -1608,7 +1615,7 @@ $("#mb-btn").onclick = async () => {
   if (ok) appendLog(`Modbus: подключён к ${port}, СКЭ отвечает (reg 512)`, true);
   else appendLog(`Modbus: не удалось подключиться к ${port}`, false);
   clearInterval(mbTimer);
-  mbTimer = setInterval(() => mbPoll(true), 3000);
+  mbTimer = setInterval(() => mbPoll(true), 1000);
 };
 // init: fill baud dropdown and load ports
 (function() {

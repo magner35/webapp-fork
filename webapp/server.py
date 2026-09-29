@@ -6,6 +6,7 @@
 
 Запуск: python -m uvicorn server:app --host 127.0.0.1 --port 8088
 """
+import asyncio
 import json
 import os
 import sys
@@ -878,28 +879,62 @@ def printer_push(snap):
         except Exception:
             pass
 
+WATCHER_MARKER = "webapp-fork-usb-watcher"
+_watcher_proc = None
+
+def kill_orphan_watchers():
+    """Убить наблюдатели, утёкшие от прошлых запусков сервера (маркер в командной строке)."""
+    out = subprocess.run(
+        ["powershell", "-NoProfile", "-Command",
+         "Get-CimInstance Win32_Process -Filter \"Name='powershell.exe'\" | "
+         "Where-Object { $_.CommandLine -like '*" + WATCHER_MARKER + "*' } | "
+         "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"],
+        capture_output=True, timeout=30)
+
 def wait_usb_change():
     """Блокируется до первого изменения дерева устройств (любое USB и т.п.)."""
+    global _watcher_proc
     try:
-        subprocess.run(
-            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", WATCHER_PS],
-            capture_output=True, timeout=3600)
+        _watcher_proc = subprocess.Popen(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "-Command",
+             WATCHER_MARKER + "; " + WATCHER_PS],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        _watcher_proc.wait(timeout=3600)
     except Exception:
         time.sleep(5)  # ворчер упал — подождать и перезапуститься
+    finally:
+        if _watcher_proc:
+            try:
+                _watcher_proc.kill()
+            except Exception:
+                pass
+            _watcher_proc = None
 
 def printer_broadcaster():
-    import asyncio as _a
-    global _printer_loop
-    _printer_loop = asyncio.get_event_loop()
     while True:
         wait_usb_change()
         time.sleep(3)  # debounce: драйверы должны осесть
+        with _printer_lock:
+            if time.time() - _printer_state["t"] < 8:
+                continue  # троттлинг: недавний снимок — событие дубль
         snap = printer_snapshot()
         printer_push(snap)
 
 @app.on_event("startup")
 async def _start_printer_broadcaster():
+    global _printer_loop
+    _printer_loop = asyncio.get_running_loop()
+    kill_orphan_watchers()
     threading.Thread(target=printer_broadcaster, daemon=True).start()
+
+@app.on_event("shutdown")
+async def _stop_printer_watcher():
+    global _watcher_proc
+    if _watcher_proc:
+        try:
+            _watcher_proc.terminate()
+        except Exception:
+            pass
 
 @app.get("/api/printer-events")
 async def api_printer_events():
@@ -913,11 +948,10 @@ async def api_printer_events():
 
     async def gen():
         try:
-            # свежий снимок (или пустая заглушка) сразу при подключении
-            if last is None or time.time() - t0 > 120:
-                snap = await asyncio.to_thread(printer_snapshot)
-            else:
-                snap = last
+            # сразу честный плейсхолдер; свежий снимок — в фоне (PS-скрипт занимает секунды)
+            if last is not None and time.time() - t0 < 15:
+                yield "data: " + json.dumps(last, ensure_ascii=False) + chr(10) + chr(10)
+            snap = await asyncio.to_thread(printer_snapshot)
             yield "data: " + json.dumps(snap, ensure_ascii=False) + chr(10) + chr(10)
             while True:
                 snap = await q.get()

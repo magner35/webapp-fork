@@ -678,9 +678,30 @@ async def api_flash_ske(request: Request):
     lines = [f"_InZn={serial}", "_In4mA=0", f"_In20mA={q20}"]
     for i in range(1, 7):
         lines.append(f"_InK{i}={round(float(prol[f'K{i}']), 3)}")
-        lines.append(f"_InFk{i}={prol[f'F{i}']}")
+        try:
+            lines.append(f"_InFk{i}={int(float(prol[f'F{i}']))}")
+        except (TypeError, ValueError):
+            lines.append(f"_InFk{i}={prol[f'F{i}']}")
     lines.append(f"_InМаксРасход-лмин={prol['q_lm']}")
     lines.append(f"_IN-Мкуб_or_Л={'0' if lm else '1'}")
+    # 065 (РЕВ): реверсивные калибровки _InK1Р.. из обратной проливной;
+    # нет обратной или поле пусто -> из основной таблицы (паритет с PS-версией)
+    if version == "065":
+        R = chr(0x420)  # Cyrillic uppercase Er
+        rev = prol.get("reverse") if isinstance(prol.get("reverse"), dict) else None
+        def to_d(v, fb):
+            try:
+                s = str(v).strip()
+                return float(s) if s else fb
+            except (TypeError, ValueError):
+                return fb
+        src_note = "REVERSE" if (rev and rev.get("found")) else "MAIN"
+        for i in range(1, 7):
+            lines.append(f"_InK{i}{R}={round(to_d(rev.get(f'K{i}') if rev else None, float(prol[f'K{i}'])), 3)}")
+            # F-импульсы целочисленные: форматировать без .0 (патчер ждёт int)
+            fv = to_d(rev.get(f'F{i}') if rev else None, float(prol[f'F{i}']))
+            lines.append(f"_InFk{i}{R}={int(fv)}")
+        print(f"REV: reverse coeffs source = {src_note}", flush=True)
     varfile = out_dir / "vars.txt"
     varfile.write_text("\n".join(lines), encoding="utf-8")
     p = subprocess.run(["python", str(ROOT / "flash_ske.py"), str(src), str(out_exe), str(varfile)],

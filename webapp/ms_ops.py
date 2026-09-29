@@ -547,6 +547,56 @@ def remove_kompl(task_id, shifr=None, empty=False, dry_run=False):
     return 0, out.text
 
 
+def create_production_order(batch_id):
+    """Заказ на производство в МойСкладе по партии: имя = ID партии,
+    техкарта = шифр (приоритет "(Weipu)"), объём = количество партии,
+    склад материалов = главный склад."""
+    out = Out()
+    with db() as conn, conn.cursor(as_dict=True) as cur:
+        cur.execute("SELECT m.PartProduktCount AS cnt, p.ProduktShifr AS shifr "
+                    "FROM qdfMain m JOIN tblProducts p ON m.PurtProduktID = p.ID "
+                    "WHERE m.ID = %d", batch_id)
+        r = cur.fetchone()
+        if not r:
+            out.w(f"ERROR: no batch {batch_id}")
+            return 1, out.text
+        cnt, shifr = r["cnt"], r["shifr"]
+    if not shifr:
+        out.w(f"ERROR: batch {batch_id} has no shifr")
+        return 1, out.text
+    with ms_client() as cli:
+        plan = None
+        for cand in (f"{shifr} (Weipu)", shifr):
+            rows = cli.get(f"{API}/entity/processingplan",
+                           params={"limit": 100, "filter": f"name={cand}"}).json().get("rows", [])
+            if rows:
+                plan = rows[0]
+                out.w(f"PLAN: {cand} -> {plan['name']}")
+                break
+        if not plan:
+            out.w(f"ERROR: no processing plan for shifr {shifr} (tried '(Weipu)' suffix)")
+            return 1, out.text
+        payload = {
+            "name": str(batch_id),
+            "quantity": cnt,
+            "processingPlan": {"meta": {"href": plan["meta"]["href"], "type": "processingplan",
+                                        "mediaType": "application/json"}},
+            "organization": {"meta": {"href": f"{API}/entity/{ORG}", "type": "organization",
+                                      "mediaType": "application/json"}},
+            "materialsStore": {"meta": {"href": f"{API}/entity/{STORE_MAT}", "type": "store",
+                                        "mediaType": "application/json"}},
+        }
+        r = cli.post(f"{API}/entity/processingorder", json=payload)
+        if r.status_code != 200:
+            out.w(f"ERROR creating: HTTP {r.status_code}")
+            out.w(r.text[:400])
+            return 1, out.text
+        d = r.json()
+        out.w(f"CREATED заказ name={d['name']} qty={d.get('quantity')} plan={plan['name']}")
+        out.w(f"LINK: https://online.moysklad.ru/app/#processingorder/edit?id={d['id']}")
+    return 0, out.text
+
+
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser()

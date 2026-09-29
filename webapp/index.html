@@ -341,6 +341,7 @@
         <select id="p-shifr" class="global-filter" title="номенклатура: Датчик, статус «Действует»"></select>
         <input type="number" id="p-count" min="1" step="1" value="1" style="width:70px" title="количество изделий в новой партии">
         <button id="btn-plan-add" class="sec">Создать</button>
+        <button id="btn-plan-order" class="sec" title="создать в МойСкладе заказ на производство по выбранной партии (имя = ID партии, техкарта = шифр)">Создать заказ</button>
         <button id="btn-plan-acc" class="sec" title="принять все изделия выбранной партии на склад готовой продукции">Принять</button>
         <button id="btn-plan-accfin" class="sec" title="принять изделия и завершить партию">Принять и завершить</button>
         <button id="btn-plan-accfact" class="sec" title="принять непринятые изделия, дата приёмки = фактическая дата отгрузки по заданию">Принять по факт. отгрузке</button>
@@ -587,6 +588,19 @@ function makePlanView(P, title) {
     } catch (e) {
       appendLog("Партия не создана: " + e.message, false);
       setStatus("Ошибка создания партии", "status-err");
+    }
+  });
+  el("btn-plan-order").onclick = () => withBusy(el("btn-plan-order"), async () => {
+    if (!sel) { setStatus("Сначала выбери партию в списке", "status-err"); return; }
+    setStatus(`Создание заказа на производство по партии ${sel.id}...`);
+    try {
+      const d = await call("/api/planorder/" + sel.id, {});
+      const lines = (d.output || "").split("\n").filter(l => l.trim());
+      for (const l of lines) appendLog(l, d.ok);
+      setStatus(d.ok ? "Заказ создан" : "Ошибка создания заказа", d.ok ? "status-ok" : "status-err");
+    } catch (e) {
+      appendLog("Заказ не создан: " + e.message, false);
+      setStatus("Ошибка создания заказа", "status-err");
     }
   });
   el("btn-plan-acc").onclick = () => withBusy(el("btn-plan-acc"), () => accept(false));

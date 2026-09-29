@@ -526,6 +526,17 @@ def api_acceptlinked(task_id: int):
         conn.commit()
     return dict(ok=True, items=n_items, batches=n_batches, cfg=cfg)
 
+@app.post("/api/planorder/{batch_id}")
+def api_planorder(batch_id: int):
+    """Заказ на производство в МС по партии (кнопка «Создать заказ» во вкладке план)."""
+    import ms_ops
+    try:
+        code, out = ms_ops.create_production_order(batch_id)
+    except Exception as e:
+        return dict(ok=False, exit=1, output=f"ms_ops error: {e}")
+    return dict(ok=code == 0, exit=code, output=out)
+
+
 # ---------------------------------------------------------------- проливные (встроено)
 
 @app.get("/api/proliv/{serial}")

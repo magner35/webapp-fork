@@ -1671,11 +1671,10 @@ $("#btn-clear-log").onclick = () => { logEl.textContent = ""; setStatus("Жур�
 $("#btn-view-log").onclick = () => { window.open("/api/journal", "_blank"); };
 // printer status: button shows model name, click = query tape width
 let printerTapeMm = "";
-async function pollPrinter() {
-  try {
-    const d = await (await fetch("/api/printer-status")).json();
+function renderPrinterStatus(d) {
     const el = $("#prn-status");
     if (!el) return;
+    {
     const raw = d.raw || "";
     const lines = raw.split("\n").map(l => l.trim()).filter(Boolean);
     let printer = "", usb = "", queue = "", cassette = "";
@@ -1700,10 +1699,7 @@ async function pollPrinter() {
       el.style.color = "#ffcc99";
       el.title = `USB: ${usb}\nОчередь: ${queue}`;
     }
-  } catch(e) {
-    const el = $("#prn-status");
-    if (el) { el.textContent = "OFFLINE"; el.style.background = "#c2620a"; el.style.color = "#ffcc99"; }
-  }
+    }
 }
 // click: show tape width (from driver cache) with honest limitation note
 $("#prn-status").onclick = () => withBusy($("#prn-status"), async () => {
@@ -1723,8 +1719,14 @@ $("#prn-status").onclick = () => withBusy($("#prn-status"), async () => {
     setStatus("Ошибка запроса", "status-err");
   }
 });
-pollPrinter();
-setInterval(pollPrinter, 15000);
+// printer status: SSE-поток с сервера (события USB), никакого опроса
+const prnEs = new EventSource("/api/printer-events");
+prnEs.onmessage = (ev) => { try { renderPrinterStatus(JSON.parse(ev.data)); } catch (e) {} };
+// manual fetch остаётся для кнопки/резерва
+async function pollPrinter() {
+  try { renderPrinterStatus(await (await fetch("/api/printer-status")).json()); }
+  catch (e) { const el = $("#prn-status"); if (el) { el.textContent = "OFFLINE"; el.style.background = "#c2620a"; el.style.color = "#ffcc99"; } }
+}
 setInterval(mbLoadPorts, 3000);
 
 // --- monitor for new/deleted task IDs in SQL ---

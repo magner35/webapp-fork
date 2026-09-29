@@ -549,8 +549,8 @@ def remove_kompl(task_id, shifr=None, empty=False, dry_run=False):
 
 def create_production_order(batch_id):
     """Заказ на производство в МойСкладе по партии: имя = ID партии,
-    техкарта = шифр (приоритет "(Weipu)"), объём = количество партии,
-    склад материалов = главный склад."""
+    техкарта = шифр (приоритет "(Weipu)"), объём = количество партии.
+    Склад не передаём — используется склад по умолчанию (не менять его)."""
     out = Out()
     with db() as conn, conn.cursor(as_dict=True) as cur:
         cur.execute("SELECT m.PartProduktCount AS cnt, p.ProduktShifr AS shifr "
@@ -592,8 +592,7 @@ def create_production_order(batch_id):
                                         "mediaType": "application/json"}},
             "organization": {"meta": {"href": f"{API}/entity/{ORG}", "type": "organization",
                                       "mediaType": "application/json"}},
-            "materialsStore": {"meta": {"href": f"{API}/entity/{STORE_MAT}", "type": "store",
-                                        "mediaType": "application/json"}},
+            # склад НЕ передаём сознательно: остаётся склад по умолчанию (из карты/настроек)
         }
         r = cli.post(f"{API}/entity/processingorder", json=payload)
         if r.status_code != 200:

@@ -565,6 +565,15 @@ def create_production_order(batch_id):
         out.w(f"ERROR: batch {batch_id} has no shifr")
         return 1, out.text
     with ms_client() as cli:
+        # защита от дублей: заказ с таким именем уже есть -> отказ
+        existing = cli.get(f"{API}/entity/processingorder",
+                           params={"limit": 10, "filter": f"name={batch_id}"}).json().get("rows", [])
+        if existing:
+            ex = existing[0]
+            out.w(f"ERROR: заказ на производство name={batch_id} уже существует "
+                  f"(id={ex['id']}, qty={ex.get('quantity')})")
+            out.w(f"LINK: https://online.moysklad.ru/app/#processingorder/edit?id={ex['id']}")
+            return 1, out.text
         plan = None
         for cand in (f"{shifr} (Weipu)", shifr):
             rows = cli.get(f"{API}/entity/processingplan",

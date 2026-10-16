@@ -89,20 +89,20 @@ def index():
 
 # ---------------------------------------------------------------- tasks
 
-TASKS_EXCLUDE = ("отгружен", "аннулир")  # LIKE-паттерны списки заданий
+TASKS_EXCLUDE = ("аннулир",)  # скрыты только аннулированные; отгруженные видны (фильтр)
 
 @app.get("/api/tasks")
 def api_tasks():
     with db() as conn, conn.cursor(as_dict=True) as cur:
         cur.execute(
             "SELECT ID, ConfigID, ClientName, Status, Coment, DelyveryBefoDate FROM qdfConfigEquipment "
-            "WHERE (Status IS NULL OR (Status NOT LIKE %s AND Status NOT LIKE %s)) ORDER BY ID DESC",
-            ("%" + TASKS_EXCLUDE[0] + "%", "%" + TASKS_EXCLUDE[1] + "%"))
+            "WHERE (Status IS NULL OR Status NOT LIKE %s) ORDER BY ID DESC",
+            ("%" + TASKS_EXCLUDE[0] + "%",))
         t = cur.fetchall()
         cur.execute(
             "SELECT DISTINCT Status FROM qdfConfigEquipment WHERE Status IS NOT NULL "
-            "AND Status NOT LIKE %s AND Status NOT LIKE %s ORDER BY Status",
-            ("%" + TASKS_EXCLUDE[0] + "%", "%" + TASKS_EXCLUDE[1] + "%"))
+            "AND Status NOT LIKE %s ORDER BY Status",
+            ("%" + TASKS_EXCLUDE[0] + "%",))
         statuses = [r["Status"] for r in cur.fetchall()]
         cur.execute("SELECT DISTINCT Status FROM qdfConfigEquipment WHERE Status IS NOT NULL ORDER BY Status")
         all_statuses = [r["Status"] for r in cur.fetchall()]

@@ -1138,7 +1138,7 @@ function renderTaskList() {
   document.querySelectorAll("#tl button.mini[data-olid]").forEach(btn => {
     btn.onclick = (e) => { e.stopPropagation(); window.open("/api/olpdf/" + btn.dataset.olid, "_blank"); };
   });
-  $("#tl-count").textContent = `(${shown.length} из ${allTasks.length}, без отгруженных)`;
+  $("#tl-count").textContent = `(${shown.length} из ${allTasks.length}, без аннулированных)`;
   document.querySelectorAll("#tl select.st-sel").forEach(sel => {
     sel.onclick = (e) => e.stopPropagation();
     sel.onchange = (e) => { e.stopPropagation(); changeStatus(parseInt(sel.dataset.sid, 10), sel.value); };
@@ -1156,6 +1156,7 @@ async function changeStatus(id, status) {
     const d = await call(`/api/status/${id}`, { status });
     if (!d.ok) throw new Error(d.error || "ошибка");
     if (t) t.status = status;
+    if (knownTaskMap[id]) knownTaskMap[id].status = status;
     appendLog(`Статус ${label} изменён на «${status || "—"}»`, true);
     setStatus(`Статус ${label} обновлён`, "status-ok");
     renderTaskList();
@@ -1784,20 +1785,38 @@ async function monitorNewTasks() {
       loadTaskList().catch(() => {});
     }
 
-    // deleted tasks
-    const delIds = [...knownTaskIds].filter(id => !current.has(id));
-    if (delIds.length > 0) {
-      for (const id of delIds) {
-        const ot = knownTaskMap[id];
-        if (ot) appendLog(`Задание удалено: №${ot.cfg} — ${ot.client}`, false);
+    // status changes of known tasks (real statuses, logged as changes)
+    for (const id of current) {
+      const ot = knownTaskMap[id], nt = currentMap[id];
+      if (ot && ot.status !== nt.status) {
+        appendLog(`Статус задания №${nt.cfg} (${nt.client}): «${ot.status || "—"}» → «${nt.status || "—"}»`, true, "tasks");
       }
-      try {
-        if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-          const names = delIds.map(id => `№${knownTaskMap[id]?.cfg || id}`).join(", ");
-          new Notification("Задание удалено", { body: names, tag: "del-tasks" });
+    }
+
+    // disappeared tasks: real deletion or hidden by the list filter (аннулирован)
+    const delIds = [...knownTaskIds].filter(id => !current.has(id));
+    for (const id of delIds) {
+      const ot = knownTaskMap[id];
+      if (!ot) continue;
+      // уточнить по одному: задание реально удалено или просто ушло из выборки
+      call("/api/task/" + id).then(d2 => {
+        if (d2.ok) {
+          appendLog(`Задание №${ot.cfg} (${ot.client}): статус «${ot.status || "—"}» → «${d2.header.status || "—"}»`, true, "tasks");
+        } else {
+          appendLog(`Задание удалено: №${ot.cfg} — ${ot.client}`, false, "tasks");
+          try {
+            if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+              new Notification("Задание удалено", { body: `№${ot.cfg} (${ot.client})`, tag: "del-tasks" });
+            }
+          } catch (e3) {}
         }
-      } catch(e2) {}
-      loadTaskList().catch(() => {});
+        loadTaskList().catch(() => {});
+      }).catch(() => {
+        appendLog(`Задание удалено: №${ot.cfg} — ${ot.client}`, false, "tasks");
+      });
+    }
+    if (newIds.length > 0 || delIds.length > 0) {
+      // список обновится выше/по завершении уточнений
     }
   }
 

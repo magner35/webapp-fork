@@ -65,7 +65,8 @@
   .rb input { margin:0 1px 0 0; vertical-align:middle; }
   .rbgrp { display:inline-block; padding:1px 6px; border:1px solid var(--line); border-radius:6px; margin-right:4px; background:var(--grp-bg); }
   select.versel { border:1px solid var(--line); border-radius:6px; padding:1px 4px; font:11px inherit; background:var(--grp-bg); color:var(--text); margin-right:4px; cursor:pointer; }
-  #t-items thead th { position:sticky; top:0; z-index:2; }
+  /* шапка любой таблицы не скроллится (в т.ч. новые таблицы) */
+  thead th { position:sticky; top:0; z-index:2; }
   body.dark #tl-wrap { background:#000; }
   body.dark #plan-wrap { background:#000; border-color:#333; }
   body.dark #plan-items-wrap { background:#000; border-color:#333; }
@@ -120,7 +121,6 @@
   .st-cancel { background:#dc2626; color:#fff; }
   body.dark .st-cancel { background:#5a1a1a; color:#ff9999; }
   #plan-items tbody tr:hover:hover { background:var(--hov-bg); }
-  #plan-tl thead th, #plan-items thead th { position:sticky; top:0; z-index:2; }
   #plan-tl select.st-sel, #tl select.st-sel { padding:0 4px; max-width:190px; line-height:1; }
   #tl td:nth-child(3) { max-width:170px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } /* заказчик */
   #tl { table-layout:fixed; }

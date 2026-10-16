@@ -122,8 +122,18 @@
   #plan-items tbody tr:hover:hover { background:var(--hov-bg); }
   #plan-tl thead th, #plan-items thead th { position:sticky; top:0; z-index:2; }
   #plan-tl select.st-sel, #tl select.st-sel { padding:0 4px; max-width:190px; line-height:1; }
-  #tl td.cmt { max-width:260px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:default; }
   #tl td:nth-child(3) { max-width:170px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } /* заказчик */
+  #tl { table-layout:fixed; }
+  #tl td, #tl th { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #tl th:nth-child(1), #tl td:nth-child(1) { width:44px; }   /* ID */
+  #tl th:nth-child(2), #tl td:nth-child(2) { width:90px; }   /* № задания */
+  #tl th:nth-child(4), #tl td:nth-child(4) { width:150px; }  /* статус */
+  #tl th:nth-child(6), #tl td:nth-child(6) { width:92px; }   /* отгрузить до */
+  #tl th:nth-child(8), #tl td:nth-child(8) { width:96px; }   /* опросный лист */
+  #tl th:nth-child(9), #tl td:nth-child(9) { width:110px; }  /* мой склад */
+  #tl th:nth-child(10), #tl td:nth-child(10) { width:86px; } /* завершено */
+  #tl td:nth-child(7) { max-width:220px; } /* состав */
+  #tl td:nth-child(5) { max-width:260px; } /* комментарий */
   #tl td:nth-child(7) { max-width:220px; } /* состав */
   input[type="date"] { border:1px solid var(--line); border-radius:6px; padding:3px 6px; font:inherit; background:var(--input-bg); color:var(--text); }
   input[type="date"]::-webkit-calendar-picker-indicator { cursor:pointer; }

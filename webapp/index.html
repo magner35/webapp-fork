@@ -123,6 +123,8 @@
   #plan-tl thead th, #plan-items thead th { position:sticky; top:0; z-index:2; }
   #plan-tl select.st-sel, #tl select.st-sel { padding:0 4px; max-width:190px; line-height:1; }
   #tl td.cmt { max-width:260px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:default; }
+  #tl td:nth-child(3) { max-width:170px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } /* заказчик */
+  #tl td:nth-child(7) { max-width:220px; } /* состав */
   input[type="date"] { border:1px solid var(--line); border-radius:6px; padding:3px 6px; font:inherit; background:var(--input-bg); color:var(--text); }
   input[type="date"]::-webkit-calendar-picker-indicator { cursor:pointer; }
   body.dark input[type="date"] { color-scheme:dark; background:#2b2b2b; border-color:#4a4a4a; }
@@ -1172,6 +1174,13 @@ async function changeStatus(id, status) {
 // sort by ship date ascending ("dd.MM.yyyy"), tasks without a date go last;
 // applied on EVERY refresh path so the order never flips mid-flight
 function sortTasksByShip() {
+  // фильтр «отгружен» (и любые некативные статусы с датой) — сортировка по ID по убыванию;
+  // прочие — по «Отгрузить до» по возрастанию, ID по убыванию внутри одной даты
+  const shippedView = /отгруж/i.test($("#tl-filter").value);
+  if (shippedView) {
+    allTasks.sort((a, b) => b.id - a.id);
+    return;
+  }
   const parseShip = (s) => s ? new Date(s.split('.').reverse().join('-')) : null;
   allTasks.sort((a, b) => {
     const da = parseShip(a.ship), db = parseShip(b.ship);
@@ -1202,7 +1211,7 @@ async function loadTaskList() {
   setStatus(`Список заданий загружен: ${allTasks.length}`, "status-ok");
   loadMsStatuses(); // background, non-blocking
 }
-$("#tl-filter").onchange = renderTaskList;
+$("#tl-filter").onchange = () => { sortTasksByShip(); renderTaskList(); };
 let selectedTaskId = null; // survives list re-renders
 function markSelected(id) {
   selectedTaskId = id;

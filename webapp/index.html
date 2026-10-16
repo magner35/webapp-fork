@@ -1184,10 +1184,10 @@ async function changeStatus(id, status) {
 // sort by ship date ascending ("dd.MM.yyyy"), tasks without a date go last;
 // applied on EVERY refresh path so the order never flips mid-flight
 function sortTasksByShip() {
-  // фильтр «отгружен» (и любые некативные статусы с датой) — сортировка по ID по убыванию;
+  // «отгружен» и «все статусы» — сортировка по ID по убыванию;
   // прочие — по «Отгрузить до» по возрастанию, ID по убыванию внутри одной даты
-  const shippedView = /отгруж/i.test($("#tl-filter").value);
-  if (shippedView) {
+  const fv = $("#tl-filter").value;
+  if (/отгруж/i.test(fv) || fv === "") {
     allTasks.sort((a, b) => b.id - a.id);
     return;
   }

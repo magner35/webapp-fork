@@ -457,7 +457,28 @@ function makePlanView(P, title) {
   let batches = [], sel = null, fst = "active", fname = "";
   let prevIds = null; // null until first load; then tracks known batch ids for NEW badges
   const newIds = new Set();
+  let sortKey = null, sortDir = 1; // клик по заголовку плана; null = по умолчанию (ID по убыванию)
   let itemsReqSeq = 0; // guards against out-of-order responses when rows are clicked fast
+  function planSort(shown) {
+    if (!sortKey) { shown.sort((a, b) => b.id - a.id); return; }
+    const parseD = (s) => s ? new Date(s.split('.').reverse().join('-')) : null;
+    shown.sort((a, b) => {
+      const va = a[sortKey], vb = b[sortKey];
+      let r = 0;
+      if (sortKey === 'id' || sortKey === 'cnt' || sortKey === 'kd') r = (parseFloat(va) || 0) - (parseFloat(vb) || 0);
+      else if (sortKey === 'add' || sortKey === 'qc') {
+        const da = parseD(va), db = parseD(vb);
+        if (!da && !db) r = 0; else if (!da) r = 1; else if (!db) r = -1; else r = da - db;
+      } else r = String(va || '').localeCompare(String(vb || ''), 'ru');
+      return r * sortDir;
+    });
+  }
+  function updatePlanSortHeaders() {
+    el("plan-tl").querySelectorAll("thead th.sortable").forEach(th => {
+      th.classList.remove('sorted-asc', 'sorted-desc');
+      if (sortKey && th.dataset.key === sortKey) th.classList.add(sortDir > 0 ? 'sorted-asc' : 'sorted-desc');
+    });
+  }
   function renderList() {
     const tb = el("plan-tl").querySelector("tbody"); tb.innerHTML = "";
     const issue = el("plan-issue-filter") ? el("plan-issue-filter").value : "";
@@ -469,6 +490,8 @@ function makePlanView(P, title) {
       if (issue === "planitems" && !(b.plancnt > 0)) return false;
       return true;
     });
+    planSort(shown);
+    updatePlanSortHeaders();
     shown.forEach(it => {
       const tr = document.createElement("tr");
       tr.dataset.id = it.id;
@@ -586,6 +609,15 @@ function makePlanView(P, title) {
       setStatus("Ошибка приёмки партии", "status-err");
     }
   }
+  el("plan-tl").querySelectorAll("thead th.sortable").forEach(th => {
+    th.onclick = () => {
+      const k = th.dataset.key;
+      if (!sortKey || sortKey !== k) { sortKey = k; sortDir = 1; }
+      else if (sortDir > 0) sortDir = -1;
+      else { sortKey = null; } // третий клик — по умолчанию
+      renderList();
+    };
+  });
   el("plan-st-filter").onchange = () => { fst = el("plan-st-filter").value; renderList(); };
   el("plan-name-filter").onchange = () => { fname = el("plan-name-filter").value; renderList(); };
   if (el("plan-issue-filter")) el("plan-issue-filter").onchange = () => renderList();

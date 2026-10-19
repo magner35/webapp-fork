@@ -600,9 +600,11 @@ async def api_op(op: str, task_id: int, request: Request):
         "serials": lambda: ms_ops.add_serials(task_id),
         "update": lambda: ms_ops.update_comment_ol(task_id),
     }
+    # ms_ops блокирующие (SQL + МойСклад, до минуты): запускать в threadpool,
+    # иначе event loop встаёт и весь сервер не отвечает на время операции
     if op in direct:
         try:
-            code, out = direct[op]()
+            code, out = await asyncio.to_thread(direct[op])
             return dict(ok=code == 0, exit=code, output=out)
         except Exception as e:
             return dict(ok=False, exit=1, output=f"ms_ops error: {e}")
@@ -611,14 +613,14 @@ async def api_op(op: str, task_id: int, request: Request):
         if not shifr or cnt < 1:
             return dict(ok=False, exit=1, output="shifr and count are required")
         try:
-            code, out = ms_ops.add_kompl(task_id, shifr, cnt)
+            code, out = await asyncio.to_thread(ms_ops.add_kompl, task_id, shifr, cnt)
         except Exception as e:
             return dict(ok=False, exit=1, output=f"ms_ops error: {e}")
         return dict(ok=code == 0, exit=code, output=out)
     if op == "remove":
         shifr, empty = body.get("shifr", "").strip(), body.get("empty") is True
         try:
-            code, out = ms_ops.remove_kompl(task_id, shifr or None, empty)
+            code, out = await asyncio.to_thread(ms_ops.remove_kompl, task_id, shifr or None, empty)
         except Exception as e:
             return dict(ok=False, exit=1, output=f"ms_ops error: {e}")
         return dict(ok=code == 0, exit=code, output=out)

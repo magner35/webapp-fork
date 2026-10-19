@@ -124,6 +124,11 @@
   #plan-tl select.st-sel, #tl select.st-sel { padding:0 4px; max-width:190px; line-height:1; }
   #tl td:nth-child(3) { max-width:170px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } /* заказчик */
   #tl { table-layout:fixed; }
+  th.sortable { cursor:pointer; user-select:none; }
+  th.sortable:hover { color:var(--accent); }
+  th.sortable::after { content: " 95"; opacity:.35; font-size:11px; }
+  th.sorted-asc::after { content: " 91"; opacity:1; }
+  th.sorted-desc::after { content: " 93"; opacity:1; }
   #tl td, #tl th { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #tl th:nth-child(1), #tl td:nth-child(1) { width:44px; }   /* ID */
   #tl th:nth-child(2), #tl td:nth-child(2) { width:90px; }   /* № задания */
@@ -220,7 +225,7 @@
     </div>
     <div id="tl-wrap" style="max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:0">
       <table id="tl">
-        <thead><tr><th>ID</th><th>Номер задания</th><th>Заказчик</th><th>Статус</th><th>Комментарий</th><th>Отгрузить до</th><th>Состав задания (электроника)</th><th>Опросный лист</th><th>Мой склад</th><th>Завершено</th></tr></thead>
+        <thead><tr><th class="sortable" data-key="id">ID</th><th class="sortable" data-key="cfg">Номер задания</th><th class="sortable" data-key="client">Заказчик</th><th class="sortable" data-key="status">Статус</th><th>Комментарий</th><th class="sortable" data-key="ship">Отгрузить до</th><th>Состав задания (электроника)</th><th>Опросный лист</th><th>Мой склад</th><th>Завершено</th></tr></thead>
         <tbody></tbody>
       </table>
     </div>
@@ -344,7 +349,7 @@
       </div>
       <div id="plan-wrap" style="max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:0">
         <table id="plan-tl">
-          <thead><tr><th>ID</th><th>Наименование</th><th>КД ID</th><th>Шифр изделия</th><th>Количество</th><th>Статус партии</th><th>Добавлено</th></tr></thead>
+          <thead><tr><th class="sortable" data-key="id">ID</th><th class="sortable" data-key="name">Наименование</th><th class="sortable" data-key="kd">КД ID</th><th class="sortable" data-key="shifr">Шифр изделия</th><th class="sortable" data-key="cnt">Количество</th><th class="sortable" data-key="status">Статус партии</th><th class="sortable" data-key="add">Добавлено</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
@@ -1183,6 +1188,39 @@ async function changeStatus(id, status) {
 }
 // sort by ship date ascending ("dd.MM.yyyy"), tasks without a date go last;
 // applied on EVERY refresh path so the order never flips mid-flight
+let tlSort = null; // {key, dir} клик по заголовку; null = сортировка по умолчанию
+function applyTlSort() {
+  updateTlSortHeaders();
+  if (!tlSort) { sortTasksByShip(); return; }
+  const parseShip = (s) => s ? new Date(s.split('.').reverse().join('-')) : null;
+  const key = tlSort.key, dir = tlSort.dir;
+  allTasks.sort((a, b) => {
+    let r = 0;
+    const va = a[key], vb = b[key];
+    if (key === 'id' || key === 'cfg') r = (va || 0) - (vb || 0);
+    else if (key === 'ship') {
+      const da = parseShip(va), db = parseShip(vb);
+      if (!da && !db) r = 0; else if (!da) r = 1; else if (!db) r = -1; else r = da - db;
+    } else r = String(va || '').localeCompare(String(vb || ''), 'ru');
+    return r * dir;
+  });
+}
+function updateTlSortHeaders() {
+  document.querySelectorAll('#tl thead th.sortable').forEach(th => {
+    th.classList.remove('sorted-asc', 'sorted-desc');
+    if (tlSort && th.dataset.key === tlSort.key) th.classList.add(tlSort.dir > 0 ? 'sorted-asc' : 'sorted-desc');
+  });
+}
+document.querySelectorAll('#tl thead th.sortable').forEach(th => {
+  th.onclick = () => {
+    const k = th.dataset.key;
+    if (!tlSort || tlSort.key !== k) tlSort = { key: k, dir: 1 };
+    else if (tlSort.dir > 0) tlSort.dir = -1;
+    else tlSort = null; // третий клик — по умолчанию
+    applyTlSort();
+    renderTaskList();
+  };
+});
 function sortTasksByShip() {
   // «отгружен» и «все статусы» — сортировка по ID по убыванию;
   // прочие — по «Отгрузить до» по возрастанию, ID по убыванию внутри одной даты
@@ -1206,7 +1244,7 @@ async function loadTaskList() {
   const d = await call("/api/tasks");
   if (!d.ok) { setStatus("Не удалось загрузить список", "status-err"); return; }
   allTasks = d.tasks;
-  sortTasksByShip();
+  applyTlSort();
   allStatuses = d.allStatuses || [];
   const sel = $("#tl-filter");
   const prev = sel.value || "__active";
@@ -1221,7 +1259,7 @@ async function loadTaskList() {
   setStatus(`Список заданий загружен: ${allTasks.length}`, "status-ok");
   loadMsStatuses(); // background, non-blocking
 }
-$("#tl-filter").onchange = () => { sortTasksByShip(); renderTaskList(); };
+$("#tl-filter").onchange = () => { applyTlSort(); renderTaskList(); };
 let selectedTaskId = null; // survives list re-renders
 function markSelected(id) {
   selectedTaskId = id;
@@ -1853,7 +1891,7 @@ async function monitorNewTasks() {
     }
   }
   allTasks = d.tasks;
-  sortTasksByShip();
+  applyTlSort();
   if (changedList) renderTaskList(); // silent refresh otherwise keeps open dropdowns intact
   loadMsStatuses(); // MS statuses (server cache 10s) -> re-renders chips on change
 }

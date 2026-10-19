@@ -126,9 +126,9 @@
   #tl { table-layout:fixed; }
   th.sortable { cursor:pointer; user-select:none; }
   th.sortable:hover { color:var(--accent); }
-  th.sortable::after { content: " 95"; opacity:.35; font-size:11px; }
-  th.sorted-asc::after { content: " 91"; opacity:1; }
-  th.sorted-desc::after { content: " 93"; opacity:1; }
+  th.sortable::after { content: " ↕"; opacity:.35; font-size:11px; }
+  th.sorted-asc::after { content: " ↑"; opacity:1; }
+  th.sorted-desc::after { content: " ↓"; opacity:1; }
   #tl td, #tl th { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #tl th:nth-child(1), #tl td:nth-child(1) { width:44px; }   /* ID */
   #tl th:nth-child(2), #tl td:nth-child(2) { width:90px; }   /* № задания */

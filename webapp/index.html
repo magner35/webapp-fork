@@ -146,6 +146,11 @@
   body.dark input[type="date"]::-webkit-calendar-picker-indicator { filter:invert(1); }
   .ms-chip { display:inline-block; padding:2px 10px; border-radius:6px; font-size:12px; font-weight:600; white-space:nowrap; }
   .badge-new { float:right; background:#2563eb; color:#fff; border-radius:4px; padding:1px 7px; font-size:11px; font-weight:700; margin-left:6px; }
+  .log-new { color:#7ee787; }
+  .log-status { color:#79c0ff; }
+  .log-err { color:#ff7b72; }
+  .log-ok { color:#c8e6c9; }
+  .ms-chip.linked { cursor:pointer; }
   .ms-miss { background:#dc2626; color:#fff; }
   .ms-done-no { background:#dc2626; color:#fff; }
   body.dark .ms-done-no { background:#7a1a1a; color:#ffbbbb; }
@@ -408,6 +413,23 @@
 <script>
 const $ = (s) => document.querySelector(s);
 const logEl = $("#log"), statusEl = $("#status-line");
+// восстановить журнал с диска (journal.log) — страница перезагружена, история не теряется
+(function restoreJournal() {
+  fetch("/api/journal").then(r => r.text()).then(txt => {
+    if (!txt || txt === "journal is empty") return;
+    const lines = txt.split(String.fromCharCode(10)).filter(l => l.trim());
+    const frag = [];
+    for (const l of lines.slice(-500)) {
+      const m = l.match(/^\[([\d-]+ [\d:]+)\]\s*(?:\[[^\]]*\]\s*)?(.*)$/);
+      const ts = m ? m[1].split(" ")[1] : "";
+      const body = m ? m[2] : l;
+      const cls = logLineClass(body, /^✓ /.test(body));
+      frag.push(`<span class="${cls}">[${ts}] ${esc(body)}</span>`);
+    }
+    logEl.innerHTML = frag.join(String.fromCharCode(10)) + (frag.length ? String.fromCharCode(10) : "");
+    logEl.scrollTop = logEl.scrollHeight;
+  }).catch(() => {});
+})();
 
 // section navigation: two visual modes (tabs / buttons), both persisted
 (function() {
@@ -899,11 +921,21 @@ function logTagFor(text) {
   if (/задан|статус|комплектаци|серийник/i.test(t)) return "tasks";
   return "app";
 }
+function logLineClass(text, ok) {
+  if (/Новое задание|Автоприёмка/.test(text)) return "log-new";
+  if (/Статус задания/.test(text)) return "log-status";
+  if (/удалено|Ошибка|ERROR|не удалось/i.test(text)) return "log-err";
+  if (ok === true) return "log-ok";
+  return "";
+}
 function appendLog(text, ok, tag, uiText) {
   const ts = new Date().toLocaleTimeString("ru-RU", { hour12: false });
   const prefix = ok === undefined ? "" : (ok ? "✓ " : "✗ ");
   const shown = uiText !== undefined ? uiText : text;
-  logEl.textContent += (logEl.textContent ? "\n" : "") + `[${ts}] ${prefix}${shown}`;
+  const cls = logLineClass(shown, ok);
+  const safe = esc(shown);
+  logEl.insertAdjacentHTML("beforeend", `<span class="${cls}">[${ts}] ${prefix}${safe}</span>` + String.fromCharCode(10));
+  while (logEl.children.length > 800) logEl.removeChild(logEl.firstChild);
   logEl.scrollTop = logEl.scrollHeight;
   // persist FULL text to disk (fire-and-forget); [tag] after timestamp eases grep/filter
   const diskLine = `[${ts}] ${prefix}${text}`.split("\n").map((l, i) => i === 0 ? l : "    " + l).join("\n");
@@ -1142,9 +1174,11 @@ function loadMsStatuses() {
       const st = e ? e.st : "";
       const col = e ? e.col : "";
       const pe = e && e.pe ? e.pe : "";
+      const mid = e && e.msid ? e.msid : "";
       if (t.msStatus !== st) { t.msStatus = st; changed = true; }
       if (t.msColor !== col) { t.msColor = col; changed = true; }
       if (t.msProdEnd !== pe) { t.msProdEnd = pe; changed = true; }
+      if (t.msid !== mid) { t.msid = mid; changed = true; }
     });
     if (changed) renderTaskList();
     autoAcceptTick(d.map); // same poll: auto-accept rides on the status refresh
@@ -1167,7 +1201,7 @@ function renderTaskList() {
     const msChip = !msLoaded
       ? `<span class="ms-chip ms-done-none">&#8230;</span>`
       : (t.msStatus
-        ? `<span class="ms-chip" style="background:${msColorHex(t.msColor)};color:${msTextColor(t.msColor)}">${esc(t.msStatus)}</span>`
+        ? `<span class="ms-chip${t.msid ? " linked" : ""}" ${t.msid ? `data-msid="${escAttr(t.msid)}" title="открыть в МойСкладе"` : ""} style="background:${msColorHex(t.msColor)};color:${msTextColor(t.msColor)}">${esc(t.msStatus)}</span>`
         : `<span class="ms-chip ms-miss">отсутствует</span>`);
     const doneChip = !msLoaded
       ? `<span class="ms-chip ms-done-none">&#8230;</span>`
@@ -1191,6 +1225,12 @@ function renderTaskList() {
   document.querySelectorAll("#tl select.st-sel").forEach(sel => {
     sel.onclick = (e) => e.stopPropagation();
     sel.onchange = (e) => { e.stopPropagation(); changeStatus(parseInt(sel.dataset.sid, 10), sel.value); };
+  });
+  document.querySelectorAll("#tl .ms-chip.linked[data-msid]").forEach(chip => {
+    chip.onclick = (e) => {
+      e.stopPropagation();
+      window.open("https://online.moysklad.ru/app/#productiontask/edit?id=" + chip.dataset.msid, "_blank");
+    };
   });
   if (selectedTaskId !== null) {
     document.querySelectorAll("#tl tbody tr").forEach(tr => tr.classList.toggle("sel", tr.dataset.id === String(selectedTaskId)));

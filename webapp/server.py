@@ -237,7 +237,7 @@ def fetch_ms_map():
             for pt in d.get("rows", []):
                 st = pt.get("state") or {}
                 pe = pt.get("productionEnd") or ""
-                result[str(pt.get("name"))] = {"st": st.get("name", ""), "col": str(st.get("color", "")), "pe": pe[:10]}
+                result[str(pt.get("name"))] = {"st": st.get("name", ""), "col": str(st.get("color", "")), "pe": pe[:10], "msid": pt.get("id", "")}
             if not d.get("meta", {}).get("nextHref"):
                 break
             off += 100

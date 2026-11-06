@@ -1916,7 +1916,7 @@ async function monitorNewTasks() {
       for (const id of newIds) {
         const nt = currentMap[id];
         newTaskIds.add(id);
-        appendLog(`Новое задание: №${nt.cfg} — ${nt.client}`, true);
+        appendLog(`Новое задание: №${nt.cfg} — ${nt.client} (ID ${nt.id})`, true);
       }
       try {
         if (typeof Notification !== "undefined" && Notification.permission === "granted") {

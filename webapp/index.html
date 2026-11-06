@@ -415,6 +415,8 @@ const $ = (s) => document.querySelector(s);
 const logEl = $("#log"), statusEl = $("#status-line");
 // восстановить журнал с диска (journal.log) — страница перезагружена, история не теряется
 (function restoreJournal() {
+  // те же правила краткости, что и вживую: подробные выхлопы операций сжимаются
+  const dropKeys = /^(ROW|FILE attached|OL:|FramesStream|fletcher|Проверка кадров|Готово:|REV:|NEW DESC|TARGET|DELETED old|SERIALS:|_In|    )/;
   fetch("/api/journal").then(r => r.text()).then(txt => {
     if (!txt || txt === "journal is empty") return;
     const lines = txt.split(String.fromCharCode(10)).filter(l => l.trim());
@@ -422,14 +424,17 @@ const logEl = $("#log"), statusEl = $("#status-line");
     for (const l of lines.slice(-500)) {
       const m = l.match(/^\[([\d-]+ [\d:]+)\]\s*(?:\[[^\]]*\]\s*)?(.*)$/);
       const ts = m ? m[1].split(" ")[1] : "";
-      const body = m ? m[2] : l;
+      let body = m ? m[2] : l;
+      const firstTs = body.match(/^\[([\d:]+)\]\s*/);
+      if (firstTs) body = body.slice(firstTs[0].length); // дубль времени из старого формата
+      if (dropKeys.test(body) || /^(\{|\}|\[|\]|")/.test(body.trim())) continue; // шум выхлопов
       const cls = logLineClass(body, /^✓ /.test(body));
       frag.push(`<span class="${cls}">[${ts}] ${esc(body)}</span>`);
     }
     logEl.innerHTML = frag.join(String.fromCharCode(10)) + (frag.length ? String.fromCharCode(10) : "");
     logEl.scrollTop = logEl.scrollHeight;
   }).catch(() => {});
-})();
+})();;
 
 // section navigation: two visual modes (tabs / buttons), both persisted
 (function() {

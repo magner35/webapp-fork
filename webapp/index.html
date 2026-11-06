@@ -1346,11 +1346,17 @@ async function runOp(op, body, label) {
   setStatus(label + "... — занимает 1-2 минуты, дождись результата в журнале, не жми повторно");
     const d = await call(`/api/op/${op}/${id}`, body || {});
   const ok = d.ok && d.exit === 0;
-  const full = `--- ${label} [ID ${id}] ---
-` + (d.output || "");
-  // on-screen: important lines only; disk keeps the full output (appendLog tag = moysklad)
-  appendLog(full, ok, op === "create" ? "moysklad" : undefined, `--- ${label} [ID ${id}] ---
-` + filterOpOutput(d.output || ""));
+    const full = `--- ${label} [ID ${id}] ---` + String.fromCharCode(10) + (d.output || "");
+  // create: краткая сводка на экране (MODE/CREATED/LINK/PUT/SERIALS/ошибки); остальное — только на диск
+  let ui;
+  if (op === "create") {
+    const key = /^(MODE|CREATED|LINK|PUT:|SERIALS:|ATTACHED|DELETED|ERROR|WARN|NOTE)/;
+    ui = (d.output || "").split(String.fromCharCode(10)).filter(l => key.test(l.trim())).slice(0, 12).join(String.fromCharCode(10));
+  } else {
+    ui = filterOpOutput(d.output || "");
+  }
+  appendLog(full, ok, op === "create" ? "moysklad" : undefined,
+    `--- ${label} [ID ${id}] ---` + (ui ? String.fromCharCode(10) + ui : ""));
   setStatus(ok ? label + ": выполнено" : label + ": завершено с ошибкой (см. журнал)", ok ? "status-ok" : "status-err");
 }
 $("#btn-create").onclick = () => withBusy($("#btn-create"), () => runOp("create", null, "Создание/обновление задания"));

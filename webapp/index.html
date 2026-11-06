@@ -214,6 +214,7 @@
   <nav id="nav" class="tabs">
     <button class="tab active" data-page="tasks">Производственные задания</button>
     <button class="tab" data-page="plan">План производства</button>
+    <button class="tab" data-page="settings">Настройки</button>
     <button class="theme-btn" id="nav-mode" title="переключить вид разделов: вкладки / кнопки">⇄</button>
   </nav>
 
@@ -402,6 +403,33 @@
     </div>
   </section>
 
+  <section id="page-settings" style="display:none">
+    <div class="card">
+      <h2>Мой склад</h2>
+      <div class="row" style="margin-bottom:8px">
+        <label style="min-width:130px">Токен (masked):</label>
+        <span id="st-token" class="hint">…</span>
+      </div>
+      <div class="row" style="margin-bottom:8px">
+        <label for="st-token-new" style="min-width:130px">Новый токен:</label>
+        <input type="text" id="st-token-new" style="width:520px;font-family:Consolas,monospace" placeholder="вставь новый токен (пусто = не менять)">
+      </div>
+      <p class="hint">Токен хранится в zk/skills/moysklad/token.txt (файл вне git). Пустое поле = оставить текущий.</p>
+    </div>
+    <div class="card">
+      <h2>SQL (Учет клиентов)</h2>
+      <div class="row" style="margin-bottom:8px"><label for="st-srv" style="min-width:130px">Сервер:</label><input type="text" id="st-srv" style="width:220px"></div>
+      <div class="row" style="margin-bottom:8px"><label for="st-user" style="min-width:130px">Пользователь:</label><input type="text" id="st-user" style="width:220px"></div>
+      <div class="row" style="margin-bottom:8px"><label for="st-pass" style="min-width:130px">Пароль:</label><input type="password" id="st-pass" style="width:220px" placeholder="маскирован, пусто = не менять"></div>
+      <div class="row" style="margin-bottom:8px"><label for="st-db" style="min-width:130px">База:</label><input type="text" id="st-db" style="width:220px"></div>
+      <p class="hint">Сохраняется в webapp/config_local.py (файл вне git). Применяется сразу, без перезапуска сервера.</p>
+    </div>
+    <div class="row">
+      <button id="st-save">Сохранить настройки</button>
+      <button id="st-reload" class="sec">Перечитать</button>
+    </div>
+  </section>
+
   <div class="card">
     <h2>Журнал <button id="btn-view-log" class="sec" style="float:right;padding:3px 12px;font-size:12px;margin-right:14px" title="открыть journal.log как текстовый файл">Файл</button><button id="btn-clear-log" class="sec" style="float:right;padding:3px 12px;font-size:12px">Очистить</button></h2>
     <div id="status-line" class="hint">Готов к работе</div>
@@ -437,6 +465,35 @@ const logEl = $("#log"), statusEl = $("#status-line");
   }).catch(() => {});
 })();
 
+// settings tab: Moysklad token + SQL credentials
+async function settingsLoad() {
+  try {
+    const d = await call("/api/settings");
+    if (!d.ok) throw new Error(d.error || "ошибка");
+    $("#st-token").textContent = d.tokenMasked || "не задан";
+    $("#st-token").title = "файл: " + (d.tokenFile || "");
+    $("#st-srv").value = d.sql.server || "";
+    $("#st-user").value = d.sql.user || "";
+    $("#st-db").value = d.sql.database || "";
+  } catch (e) { setStatus("Настройки: " + e.message, "status-err"); }
+}
+$("#st-save").onclick = () => withBusy($("#st-save"), async () => {
+  const d = await call("/api/settings", {
+    token: $("#st-token-new").value.trim(),
+    server: $("#st-srv").value.trim(),
+    user: $("#st-user").value.trim(),
+    password: $("#st-pass").value,
+    database: $("#st-db").value.trim(),
+    tokenFile: $("#st-token").title.replace("файл: ", "")
+  });
+  if (!d.ok) { setStatus("Сохранение не удалось", "status-err"); return; }
+  appendLog("Настройки сохранены: SQL + токен МойСклад применены", true, "app");
+  $("#st-token-new").value = ""; $("#st-pass").value = "";
+  settingsLoad();
+  setStatus("Настройки сохранены и применены", "status-ok");
+});
+$("#st-reload").onclick = () => withBusy($("#st-reload"), settingsLoad);
+
 // section navigation: two visual modes (tabs / buttons), both persisted
 (function() {
   const nav = $("#nav");
@@ -453,6 +510,7 @@ const logEl = $("#log"), statusEl = $("#status-line");
       document.querySelectorAll("main > section").forEach(s => { s.style.display = (s.id === "page-" + t.dataset.page) ? "" : "none"; });
       localStorage.setItem("page", t.dataset.page);
       if (t.dataset.page === "plan") { planView.load(); loadStats(); }
+      if (t.dataset.page === "settings") settingsLoad();
     };
   });
   applyMode(localStorage.getItem("navmode") === "buttons" ? "buttons" : "tabs");

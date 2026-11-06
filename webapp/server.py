@@ -47,6 +47,9 @@ def ms_token():
 
 app = FastAPI(title="webapp-fork", docs_url="/docs")
 
+from settings_api import router as settings_router
+app.include_router(settings_router)
+
 # ---------------------------------------------------------------- helpers
 
 def db():

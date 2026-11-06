@@ -422,6 +422,7 @@ const logEl = $("#log"), statusEl = $("#status-line");
     const lines = txt.split(String.fromCharCode(10)).filter(l => l.trim());
     const frag = [];
     for (const l of lines.slice(-500)) {
+      const m = l.match(/^\[([\d-]+ [\d:]+)\]\s*(?:\[[^\]]*\]\s*)?(.*)$/);
       const parts = m ? m[1].split(" ") : ["", ""];
       const ts = parts[0].split("-").reverse().join(".") + " " + parts[1].slice(0, 5);
       let body = m ? m[2] : l;
@@ -434,7 +435,7 @@ const logEl = $("#log"), statusEl = $("#status-line");
     logEl.innerHTML = frag.join(String.fromCharCode(10)) + (frag.length ? String.fromCharCode(10) : "");
     logEl.scrollTop = logEl.scrollHeight;
   }).catch(() => {});
-})();;
+})();
 
 // section navigation: two visual modes (tabs / buttons), both persisted
 (function() {

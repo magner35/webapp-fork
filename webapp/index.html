@@ -422,8 +422,8 @@ const logEl = $("#log"), statusEl = $("#status-line");
     const lines = txt.split(String.fromCharCode(10)).filter(l => l.trim());
     const frag = [];
     for (const l of lines.slice(-500)) {
-      const m = l.match(/^\[([\d-]+ [\d:]+)\]\s*(?:\[[^\]]*\]\s*)?(.*)$/);
-      const ts = m ? m[1].split(" ")[1] : "";
+      const parts = m ? m[1].split(" ") : ["", ""];
+      const ts = parts[0].split("-").reverse().join(".") + " " + parts[1].slice(0, 5);
       let body = m ? m[2] : l;
       const firstTs = body.match(/^\[([\d:]+)\]\s*/);
       if (firstTs) body = body.slice(firstTs[0].length); // дубль времени из старого формата
@@ -934,7 +934,8 @@ function logLineClass(text, ok) {
   return "";
 }
 function appendLog(text, ok, tag, uiText) {
-  const ts = new Date().toLocaleTimeString("ru-RU", { hour12: false });
+  const now = new Date();
+  const ts = now.toLocaleDateString("ru-RU") + " " + now.toLocaleTimeString("ru-RU", { hour12: false, hour: "2-digit", minute: "2-digit" });
   const prefix = ok === undefined ? "" : (ok ? "✓ " : "✗ ");
   const shown = uiText !== undefined ? uiText : text;
   const cls = logLineClass(shown, ok);

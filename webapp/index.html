@@ -1362,8 +1362,10 @@ async function runOp(op, body, label) {
   } else {
     ui = filterOpOutput(d.output || "");
   }
-  appendLog(full, ok, "moysklad",
-    `--- ${label} [ID ${id}] -> МойСклад ---` + (ui ? String.fromCharCode(10) + ui : ""));
+  const toMs = (op === "create" || op === "serials" || op === "update");
+  const header = `--- ${label} [ID ${id}]${toMs ? " -> МойСклад" : ""} ---`;
+  appendLog(full, ok, toMs ? "moysklad" : undefined,
+    header + (ui ? String.fromCharCode(10) + ui : ""));
   setStatus(ok ? label + ": выполнено" : label + ": завершено с ошибкой (см. журнал)", ok ? "status-ok" : "status-err");
 }
 $("#btn-create").onclick = () => withBusy($("#btn-create"), () => runOp("create", null, "Создание/обновление задания"));

@@ -1072,8 +1072,13 @@ def scan_task_folders():
             is_dir = e.is_dir()
         except OSError:
             continue
+        # приоритет: 1) папка 2) имя с "_" в начале (актуальные) 3) без суффикса-пробела
         cur = m.get(num)
-        better = cur is None or (is_dir and not cur["is_dir"]) or                  (is_dir and " " not in e.name and " " in cur["name"])
+        def rank(name, isd):
+            if not isd:
+                return 3
+            return (0 if name.startswith("_") else 1) + (2 if " " in name else 0)
+        better = cur is None or rank(e.name, is_dir) < rank(os.path.basename(cur["path"]), cur["is_dir"])
         if better:
             m[num] = {"path": str(base / e.name), "is_dir": is_dir}
     return m

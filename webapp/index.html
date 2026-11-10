@@ -2035,7 +2035,7 @@ function openTaskFolder(cfg) {
 function folderCell(t) {
   const has = !!taskFolders[t.cfg];
   const chip = has
-    ? `<span class="folder-link" title="${escAttr(taskFolders[t.cfg])}" onclick="event.stopPropagation(); openTaskFolder(${t.cfg})">📁</span>`
+    ? `<span class="folder-link" title="${escAttr(taskFolders[t.cfg])}" onclick="event.stopPropagation(); openTaskFolder(${t.cfg})">📂</span>`
     : `<span class="ms-chip ms-done-none">—</span>`;
   return chip;
 }

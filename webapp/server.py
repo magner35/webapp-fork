@@ -1064,7 +1064,7 @@ def scan_task_folders():
     base = Path(TASK_FOLDERS_DIR)
     m = {}
     for e in os.scandir(base):
-        mnum = re.match(r"^(\d+)", e.name)
+        mnum = re.match(r"^_?(\d+)", e.name)  # _1052 ... и 1052 ...
         if not mnum:
             continue
         num = int(mnum.group(1))

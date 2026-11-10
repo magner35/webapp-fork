@@ -1225,6 +1225,11 @@ $("#btn-load").onclick = () => withBusy($("#btn-load"), async () => {
     if (d.ok) id = d.id;
   } catch(e) {}
   await loadTask(id);
+  const h = $("#t-cfg").textContent;
+  if (h) {
+    const t = allTasks.find(x => String(x.cfg) === h);
+    if (t) markSelected(t.id);
+  }
   markSelected(id);
 });
 $("#btn-findser").onclick = () => withBusy($("#btn-findser"), async () => {
@@ -1451,7 +1456,16 @@ $("#tl-filter").onchange = () => { applyTlSort(); renderTaskList(); };
 let selectedTaskId = null; // survives list re-renders
 function markSelected(id) {
   selectedTaskId = id;
+  // найденное задание может быть скрыто фильтром (аннулирован/отгружен) — показать «все статусы»
+  const sel = $("#tl-filter");
+  const exists = allTasks.some(t => t.id === id);
+  if (exists && sel.value !== "" && !allTasks.some(t => t.id === id && (sel.value === "__active" ? isActive(t.status) : (t.status || "") === sel.value))) {
+    sel.value = "";
+    renderTaskList();
+  }
   document.querySelectorAll("#tl tbody tr").forEach(tr => tr.classList.toggle("sel", tr.dataset.id === String(id)));
+  const row = document.querySelector(`#tl tbody tr[data-id="${id}"]`);
+  if (row) row.scrollIntoView({ block: "center" });
 }
 $("#btn-tlist").onclick = () => withBusy($("#btn-tlist"), loadTaskList);
 $("#btn-folders").onclick = () => withBusy($("#btn-folders"), scanFolders);
@@ -2032,6 +2046,15 @@ function openTaskFolder(cfg) {
     if (!d.ok) { setStatus("Папка: " + (d.error || "ошибка"), "status-err"); }
   }).catch(e => setStatus("Папка: " + e.message, "status-err"));
 }
+// подгрузить кэш папок при старте (без скана) — колонка сразу с данными
+(function restoreFolders() {
+  fetch("/api/task-folders").then(r => r.json()).then(d => {
+    if (!d.ok) return;
+    for (const [k, v] of Object.entries(d.map)) taskFolders[k] = v.path;
+    renderTaskList();
+  }).catch(() => {});
+})();
+
 function folderCell(t) {
   const has = !!taskFolders[t.cfg];
   const chip = has

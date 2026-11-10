@@ -1055,8 +1055,15 @@ async def api_log(request: Request):
 
 TASK_FOLDERS_DIR = os.environ.get(
     "TASK_FOLDERS_DIR", r"Z:\Пр-во_общ\_Задания в производство\SPWR-FACTORY")
+_FOLDERS_STORE = ROOT / "task_folders.json"
 _folders_cache = {"t": 0.0, "map": {}}
 _folders_lock = threading.Lock()
+# восстановить кэш с диска (переживает рестарт сервера)
+try:
+    _d0 = json.loads(_FOLDERS_STORE.read_text(encoding="utf-8-sig"))
+    _folders_cache.update(t=_d0.get("t", 0), map=_d0.get("map", {}))
+except Exception:
+    pass
 
 def scan_task_folders():
     """Обход папки заданий: старшие цифры имени = номер задания (ConfigID).
@@ -1087,13 +1094,18 @@ def scan_task_folders():
 @app.get("/api/task-folders")
 async def api_task_folders(refresh: str = ""):
     with _folders_lock:
-        fresh = time.time() - _folders_cache["t"] < 900
-    if fresh and refresh != "1":
+        cached = bool(_folders_cache["map"])
+    if cached and refresh != "1":
         return dict(ok=True, map=_folders_cache["map"], cached=True)
     try:
         m = await asyncio.to_thread(scan_task_folders)
         with _folders_lock:
             _folders_cache.update(t=time.time(), map=m)
+        try:
+            _FOLDERS_STORE.write_text(json.dumps(
+                {"t": _folders_cache["t"], "map": _folders_cache["map"]}, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
         return dict(ok=True, map={str(k): {"path": v["path"], "is_dir": v["is_dir"]} for k, v in m.items()})
     except Exception as e:
         return dict(ok=False, error=f"scan failed: {e}")

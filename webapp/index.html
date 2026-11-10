@@ -1327,7 +1327,7 @@ function renderTaskList() {
           ? `<span class="ms-chip ms-done-yes" title="Завершение производства: ${escAttr(t.msProdEnd)}">Да</span>`
           : `<span class="ms-chip ms-done-no">Нет</span>`));
     const newBadge = newTaskIds.has(t.id) ? `<span class="badge-new">NEW</span>` : "";
-    tr.innerHTML = `<td>${t.id}</td><td><b>${t.cfg}</b></td><td>${esc(t.client)}${newBadge}</td><td>${statusSelectHtml(t)}</td><td class="cmt" title="${escAttr(t.coment || "")}">${esc(t.coment)}</td><td>${esc(t.ship)}</td><td style="font-size:12px;white-space:nowrap">${compHtml}</td><td>${olCell}</td><td>${msChip}</td><td>${folderCell(t)}</td>`;
+    tr.innerHTML = `<td>${t.id}</td><td><b>${t.cfg}</b></td><td>${esc(t.client)}${newBadge}</td><td>${statusSelectHtml(t)}</td><td class="cmt" title="${escAttr(t.coment || "")}">${esc(t.coment)}</td><td>${esc(t.ship)}</td><td style="font-size:12px;white-space:nowrap">${compHtml}</td><td>${olCell}</td><td>${msChip}</td><td>${doneChip}</td><td>${folderCell(t)}</td>`;
     tr.onclick = () => {
       if (newTaskIds.delete(t.id)) { const c = tr.querySelector(".badge-new"); if (c) c.remove(); }
       $("#tid").value = t.id; withBusy($("#btn-load"), () => loadTask(t.id)); markSelected(t.id);

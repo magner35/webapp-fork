@@ -1051,6 +1051,63 @@ async def api_log(request: Request):
             f.write(f"[{datetime.now():%Y-%m-%d %H:%M:%S}] [{tag}] {line}\n")
     return dict(ok=True)
 
+# ---------------------------------------------------------------- папки заданий на Z:
+
+TASK_FOLDERS_DIR = os.environ.get(
+    "TASK_FOLDERS_DIR", r"Z:\Пр-во_общ\_Задания в производство\SPWR-FACTORY")
+_folders_cache = {"t": 0.0, "map": {}}
+_folders_lock = threading.Lock()
+
+def scan_task_folders():
+    """Обход папки заданий: старшие цифры имени = номер задания (ConfigID).
+    Папки приоритетнее файлов, среди папок предпочтение имени без суффикса."""
+    base = Path(TASK_FOLDERS_DIR)
+    m = {}
+    for e in os.scandir(base):
+        mnum = re.match(r"^(\d+)", e.name)
+        if not mnum:
+            continue
+        num = int(mnum.group(1))
+        try:
+            is_dir = e.is_dir()
+        except OSError:
+            continue
+        cur = m.get(num)
+        better = cur is None or (is_dir and not cur["is_dir"]) or                  (is_dir and " " not in e.name and " " in cur["name"])
+        if better:
+            m[num] = {"path": str(base / e.name), "is_dir": is_dir}
+    return m
+
+@app.get("/api/task-folders")
+async def api_task_folders(refresh: str = ""):
+    with _folders_lock:
+        fresh = time.time() - _folders_cache["t"] < 900
+    if fresh and refresh != "1":
+        return dict(ok=True, map=_folders_cache["map"], cached=True)
+    try:
+        m = await asyncio.to_thread(scan_task_folders)
+        with _folders_lock:
+            _folders_cache.update(t=time.time(), map=m)
+        return dict(ok=True, map={str(k): {"path": v["path"], "is_dir": v["is_dir"]} for k, v in m.items()})
+    except Exception as e:
+        return dict(ok=False, error=f"scan failed: {e}")
+
+@app.post("/api/open-folder")
+async def api_open_folder(request: Request):
+    b = await request.json()
+    path = (b.get("path") or "").strip()
+    abspath = os.path.abspath(path)
+    if not abspath.lower().startswith(TASK_FOLDERS_DIR.lower()):
+        return dict(ok=False, error="path outside task folders dir")
+    if not os.path.exists(abspath):
+        return dict(ok=False, error="folder not found")
+    if os.path.isdir(abspath):
+        os.startfile(abspath)  # открыть папку в Проводнике
+    else:
+        # файл — открыть родительскую папку с выделением
+        subprocess.run(["explorer", "/select,", abspath])
+    return dict(ok=True)
+
 @app.get("/api/journal")
 def api_journal():
     p = ROOT / "journal.log"

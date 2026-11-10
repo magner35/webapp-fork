@@ -137,6 +137,11 @@
   #tl th:nth-child(8), #tl td:nth-child(8) { width:96px; }   /* опросный лист */
   #tl th:nth-child(9), #tl td:nth-child(9) { width:110px; }  /* мой склад */
   #tl th:nth-child(10), #tl td:nth-child(10) { width:86px; } /* завершено */
+  #tl th:nth-child(11), #tl td:nth-child(11) { width:56px; text-align:center; } /* папка */
+  #tl thead th { position: relative; }
+  .col-rz { position:absolute; right:0; top:0; width:7px; height:100%; cursor:col-resize; user-select:none; }
+  .col-rz:hover { background:var(--accent); opacity:.4; }
+  .folder-link { cursor:pointer; text-decoration:none; }
   #tl td:nth-child(7) { max-width:220px; } /* состав */
   #tl td:nth-child(5) { max-width:260px; } /* комментарий */
   #tl td:nth-child(7) { max-width:220px; } /* состав */
@@ -229,11 +234,12 @@
         <label class="hint">статус:</label>
         <select id="tl-filter" class="global-filter"></select>
         <button id="btn-tlist" class="sec" style="padding:4px 12px">Обновить список</button>
+        <button id="btn-folders" class="sec" style="padding:4px 12px" title="найти папки заданий на Z:\Пр-во_общ\_Задания в производство\SPWR-FACTORY">Найти/обновить папки</button>
       </span>
     </div>
     <div id="tl-wrap" style="max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:0">
       <table id="tl">
-        <thead><tr><th class="sortable" data-key="id">ID</th><th class="sortable" data-key="cfg">Номер задания</th><th class="sortable" data-key="client">Заказчик</th><th class="sortable" data-key="status">Статус</th><th>Комментарий</th><th class="sortable" data-key="ship">Отгрузить до</th><th>Состав задания (электроника)</th><th>Опросный лист</th><th>Мой склад</th><th>Завершено</th></tr></thead>
+        <thead><tr><th class="sortable" data-key="id">ID</th><th class="sortable" data-key="cfg">Номер задания</th><th class="sortable" data-key="client">Заказчик</th><th class="sortable" data-key="status">Статус</th><th>Комментарий</th><th class="sortable" data-key="ship">Отгрузить до</th><th>Состав задания (электроника)</th><th>Опросный лист</th><th>Мой склад</th><th>Завершено</th><th>Папка</th></tr></thead>
         <tbody></tbody>
       </table>
     </div>
@@ -471,6 +477,38 @@ const logEl = $("#log"), statusEl = $("#status-line");
     logEl.innerHTML = frag.join(String.fromCharCode(10)) + (frag.length ? String.fromCharCode(10) : "");
     logEl.scrollTop = logEl.scrollHeight;
   }).catch(() => {});
+})();
+
+// resizable columns in tasks list (drag right edge of th), persisted in localStorage
+(function initColResize() {
+  const head = document.querySelector("#tl thead");
+  if (!head) return;
+  // восстановить сохранённые ширины
+  try {
+    const saved = JSON.parse(localStorage.getItem("tl-widths") || "{}");
+    head.querySelectorAll("th").forEach(th => { const w = saved[th.dataset.key || th.cellIndex]; if (w) th.style.width = w; });
+  } catch (e) {}
+  head.querySelectorAll("th").forEach(th => {
+    const rz = document.createElement("div");
+    rz.className = "col-rz";
+    rz.title = "потянуть для изменения ширины";
+    th.appendChild(rz);
+    rz.addEventListener("mousedown", (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const startX = e.clientX, startW = th.offsetWidth;
+      const move = (ev) => { th.style.width = Math.max(36, startW + ev.clientX - startX) + "px"; };
+      const up = () => {
+        document.removeEventListener("mousemove", move);
+        document.removeEventListener("mouseup", up);
+        const widths = {};
+        head.querySelectorAll("th").forEach(t => { widths[t.dataset.key || t.cellIndex] = t.style.width; });
+        try { localStorage.setItem("tl-widths", JSON.stringify(widths)); } catch (e2) {}
+      };
+      document.addEventListener("mousemove", move);
+      document.addEventListener("mouseup", up);
+    });
+    rz.addEventListener("click", (e) => e.stopPropagation());
+  });
 })();
 
 // settings tab: Moysklad token + SQL credentials
@@ -1289,7 +1327,7 @@ function renderTaskList() {
           ? `<span class="ms-chip ms-done-yes" title="Завершение производства: ${escAttr(t.msProdEnd)}">Да</span>`
           : `<span class="ms-chip ms-done-no">Нет</span>`));
     const newBadge = newTaskIds.has(t.id) ? `<span class="badge-new">NEW</span>` : "";
-    tr.innerHTML = `<td>${t.id}</td><td><b>${t.cfg}</b></td><td>${esc(t.client)}${newBadge}</td><td>${statusSelectHtml(t)}</td><td class="cmt" title="${escAttr(t.coment || "")}">${esc(t.coment)}</td><td>${esc(t.ship)}</td><td style="font-size:12px;white-space:nowrap">${compHtml}</td><td>${olCell}</td><td>${msChip}</td><td>${doneChip}</td>`;
+    tr.innerHTML = `<td>${t.id}</td><td><b>${t.cfg}</b></td><td>${esc(t.client)}${newBadge}</td><td>${statusSelectHtml(t)}</td><td class="cmt" title="${escAttr(t.coment || "")}">${esc(t.coment)}</td><td>${esc(t.ship)}</td><td style="font-size:12px;white-space:nowrap">${compHtml}</td><td>${olCell}</td><td>${msChip}</td><td>${folderCell(t)}</td>`;
     tr.onclick = () => {
       if (newTaskIds.delete(t.id)) { const c = tr.querySelector(".badge-new"); if (c) c.remove(); }
       $("#tid").value = t.id; withBusy($("#btn-load"), () => loadTask(t.id)); markSelected(t.id);
@@ -1416,6 +1454,7 @@ function markSelected(id) {
   document.querySelectorAll("#tl tbody tr").forEach(tr => tr.classList.toggle("sel", tr.dataset.id === String(id)));
 }
 $("#btn-tlist").onclick = () => withBusy($("#btn-tlist"), loadTaskList);
+$("#btn-folders").onclick = () => withBusy($("#btn-folders"), scanFolders);
 loadTaskList();
 
 const OP_TAGS = { create: "moysklad", serials: "moysklad", update: "moysklad", kompl: "komplektacia", remove: "komplektacia", labels: "labels" };
@@ -1970,6 +2009,36 @@ setInterval(mbLoadPorts, 3000);
 let knownTaskIds = new Set();
 let knownTaskMap = {};
 const newTaskIds = new Set(); // NEW badge until the row is clicked
+const taskFolders = {}; // cfg -> path on Z:
+async function scanFolders() {
+  setStatus("Поиск папок заданий на Z:... (может занять до минуты)");
+  try {
+    const d = await call("/api/task-folders?refresh=1");
+    if (!d.ok) throw new Error(d.error || "ошибка");
+    for (const [k, v] of Object.entries(d.map)) taskFolders[k] = v.path;
+    appendLog(`Папки заданий: найдено ${Object.keys(d.map).length} (кэш обновлён)`, true, "tasks");
+    renderTaskList();
+    setStatus("Папки заданий обновлены", "status-ok");
+  } catch (e) {
+    appendLog("Поиск папок: " + e.message, false, "tasks");
+    setStatus("Ошибка поиска папок", "status-err");
+  }
+}
+function openTaskFolder(cfg) {
+  const path = taskFolders[cfg];
+  if (!path) { setStatus("Папка для №" + cfg + " не найдена — нажми «Найти/обновить папки»", "status-err"); return; }
+  fetch("/api/open-folder", { method: "POST", headers: { "Content-Type": "application/json; charset=utf-8" },
+    body: JSON.stringify({ path }) }).then(r => r.json()).then(d => {
+    if (!d.ok) { setStatus("Папка: " + (d.error || "ошибка"), "status-err"); }
+  }).catch(e => setStatus("Папка: " + e.message, "status-err"));
+}
+function folderCell(t) {
+  const has = !!taskFolders[t.cfg];
+  const chip = has
+    ? `<span class="folder-link" title="${escAttr(taskFolders[t.cfg])}" onclick="event.stopPropagation(); openTaskFolder(${t.cfg})">📁</span>`
+    : `<span class="ms-chip ms-done-none">—</span>`;
+  return chip;
+}
 async function monitorNewTasks() {
   let d;
   try {

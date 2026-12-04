@@ -254,7 +254,7 @@
     </div>
     <div class="row" style="margin-bottom:10px">
       <label>Комплектация:</label>
-      <input type="text" id="k-shifr" placeholder="шифр, напр. ДИЭ-М18-Т2" style="width:150px">
+      <select id="k-shifr" class="global-filter" title="номенклатура: Датчик, статус «Действует»"></select>
       <input type="number" id="k-count" min="1" step="1" value="1" style="width:60px" title="количество (обязательно)">
       <button id="btn-kompl" class="sec">Добавить</button>
       <button id="btn-rmkompl" class="sec btn-danger" title="удалить ВСЕ позиции этого шифра из комплектации задания">Удалить</button>
@@ -1543,6 +1543,13 @@ $("#btn-acclinked").onclick = () => withBusy($("#btn-acclinked"), async () => {
     setStatus("Ошибка приёма изделий", "status-err");
   }
 });
+(function loadKomplShifrs() {
+  fetch("/api/planshifrs").then(r => r.json()).then(d => {
+    if (!d.ok) return;
+    $("#k-shifr").innerHTML = d.items.map(i => `<option value="${esc(i.shifr)}">${esc(i.shifr)}</option>`).join("");
+  }).catch(() => {});
+})();
+
 $("#btn-kompl").onclick = () => withBusy($("#btn-kompl"), async () => {
   const shifr = $("#k-shifr").value.trim();
   const count = parseInt($("#k-count").value, 10);

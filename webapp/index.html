@@ -1544,7 +1544,7 @@ $("#btn-acclinked").onclick = () => withBusy($("#btn-acclinked"), async () => {
   }
 });
 (function loadKomplShifrs() {
-  fetch("/api/planshifrs").then(r => r.json()).then(d => {
+  fetch("/api/planshifrs?withoch=1").then(r => r.json()).then(d => {
     if (!d.ok) return;
     $("#k-shifr").innerHTML = d.items.map(i => `<option value="${esc(i.shifr)}">${esc(i.shifr)}</option>`).join("");
   }).catch(() => {});

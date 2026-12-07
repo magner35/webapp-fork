@@ -76,7 +76,13 @@ def run_ps(script: Path, args=None, timeout=900):
     иначе PowerShell пишет консольную кодировку (cp866) и русский вывод ломается."""
     ps_parts = ["[Console]::OutputEncoding = [Text.Encoding]::UTF8; & '" + str(script) + "'"]
     for a in (args or []):
-        ps_parts.append("'" + str(a).replace("'", "''") + "'")
+        a = str(a)
+        # имена параметров (-TaskId) и простые значения - без кавычек;
+        # кавычки нужны только строкам с пробелами/спецсимволами/кириллицей
+        if re.fullmatch(r"-[A-Za-z][A-Za-z0-9]*", a) or re.fullmatch(r"[A-Za-z0-9_,:.\/]+", a):
+            ps_parts.append(a)
+        else:
+            ps_parts.append("'" + a.replace("'", "''") + "'")
     cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", " ".join(ps_parts)]
     env = {**os.environ, "SQL_PASSWORD": SQL["password"]}
     p = subprocess.run(cmd, capture_output=True, timeout=timeout, cwd=str(ROOT), env=env)
@@ -851,8 +857,16 @@ async def api_labelcustom(request: Request):
     serials = [s.strip() for s in (b.get("serials") or []) if s.strip()]
     if not serials:
         return dict(ok=False, output="нет серийных номеров")
-    code, out = run_ps(ROOT / "print_labels_custom.ps1", ["-Serials", ",".join(serials)])
-    return dict(ok=code == 0, output=out)
+    outputs = []
+    code_all = 0
+    # скрипт принимает один -Serial за вызов: печатаем по очереди
+    for s in serials:
+        code, out = run_ps(ROOT / "print_labels_custom.ps1", ["-Serial", s])
+        outputs.append(out)
+        if code != 0:
+            code_all = code
+            break
+    return dict(ok=code_all == 0, output=chr(10).join(outputs))
 
 @app.get("/api/labelprint/{task_id}")
 def api_labelprint(task_id: int):

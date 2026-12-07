@@ -316,10 +316,16 @@ def api_plan_items(batch_id: int):
         acc=jdate(r["acc"]), fact=jdate(r["fact"])) for r in raw])
 
 @app.get("/api/planshifrs")
-def api_planshifrs():
+def api_planshifrs(withoch: str = ""):
     with db() as conn, conn.cursor(as_dict=True) as cur:
-        cur.execute("SELECT ID, ProduktShifr FROM qdfProducts "
-                    "WHERE Produkt = N'Датчик' AND StatusLifeTimeProdukt = N'Действует' ORDER BY ProduktShifr")
+        if withoch == "1":
+            # + ответная часть датчика (для комплектации заданий)
+            cur.execute("SELECT ID, ProduktShifr FROM qdfProducts WHERE "
+                        "(Produkt = N'Датчик' OR ProduktShifr = N'ОЧ-ДИЭ') "
+                        "AND StatusLifeTimeProdukt = N'Действует' ORDER BY ProduktShifr")
+        else:
+            cur.execute("SELECT ID, ProduktShifr FROM qdfProducts "
+                        "WHERE Produkt = N'Датчик' AND StatusLifeTimeProdukt = N'Действует' ORDER BY ProduktShifr")
         raw = cur.fetchall()
     return dict(ok=True, items=[dict(id=r["ID"], shifr=r["ProduktShifr"]) for r in raw])
 

@@ -855,13 +855,16 @@ async def api_labelserial(request: Request):
 async def api_labelcustom(request: Request):
     b = await request.json()
     serials = [s.strip() for s in (b.get("serials") or []) if s.strip()]
+    if not serials and (b.get("serial") or "").strip():
+        serials = [b["serial"].strip()]
     if not serials:
         return dict(ok=False, output="нет серийных номеров")
+    templates = [t for t in (b.get("templates") or []) if t in ("ske01", "die")]
     outputs = []
     code_all = 0
     # скрипт принимает один -Serial за вызов: печатаем по очереди
     for s in serials:
-        code, out = run_ps(ROOT / "print_labels_custom.ps1", ["-Serial", s])
+        code, out = run_ps(ROOT / "print_labels_custom.ps1", ["-Serial", s, "-Templates", "|".join(templates)])
         outputs.append(out)
         if code != 0:
             code_all = code

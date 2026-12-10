@@ -695,6 +695,8 @@ async def api_flash_ske(request: Request):
             volt = {"PR200DCA": "24V", "PR200ACA": "220V"}.get(ident.get("model", ""), "220V")
         except Exception:
             pass
+    # нативный мастер варианта питания (правильный FirmwareStream для прибора);
+    # fallback на 220V + convert_supply - только если нативного 24V нет
     src = OWEN / "ske01" / f"V2.02.{version}_{volt}_replicator.exe"
     if not src.exists():
         src = OWEN / "ske01" / f"V2.02.{version}_220V_replicator.exe"
@@ -737,13 +739,16 @@ async def api_flash_ske(request: Request):
     patch_out = p.stdout.decode("utf-8", errors="replace") + p.stderr.decode("utf-8", errors="replace")
     if p.returncode != 0 or not out_exe.exists():
         return dict(ok=False, error="patch failed", output=patch_out.strip())
-    if volt == "24V":
+    used_fallback = not (OWEN / "ske01" / f"V2.02.{version}_{volt}_replicator.exe").exists()
+    if volt == "24V" and used_fallback:
         conv = out_dir / ("conv_" + out_exe.name)
         p2 = subprocess.run(["python", str(OWEN / "convert_supply.py"), str(out_exe), str(conv), "24V"],
                             capture_output=True, timeout=60, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
         if p2.returncode == 0 and conv.exists():
             out_exe.unlink()
             conv.replace(out_exe)
+        else:
+            return dict(ok=False, error="24V conversion failed (fallback)", output=patch_out + chr(10) + (p2.stdout or b"").decode("utf-8", errors="replace"))
     if not port:
         return dict(ok=True, output=patch_out + " (выбери порт ПР200 для прошивки)", exe=str(out_exe), flashed=False, started=False)
 

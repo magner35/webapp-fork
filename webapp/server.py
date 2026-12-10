@@ -687,7 +687,9 @@ async def api_flash_ske(request: Request):
         return dict(ok=False, error="serial, version and proliv data required")
     volt = "220V"
     ident = ""
-    if port:
+    if b.get("volt24") is True:
+        volt = "24V"  # форс: патч 24V без подключённого прибора
+    elif port:
         p = subprocess.run(["python", str(OWEN / "identify_pr200.py"), port, "--json"],
                            capture_output=True, timeout=30, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
         try:
@@ -739,8 +741,9 @@ async def api_flash_ske(request: Request):
     patch_out = p.stdout.decode("utf-8", errors="replace") + p.stderr.decode("utf-8", errors="replace")
     if p.returncode != 0 or not out_exe.exists():
         return dict(ok=False, error="patch failed", output=patch_out.strip())
-    used_fallback = not (OWEN / "ske01" / f"V2.02.{version}_{volt}_replicator.exe").exists()
-    if volt == "24V" and used_fallback:
+    # 24V из 220V-мастера: convert кадров + замена FirmwareStream/DevTag по содержимому
+    # (FirmwareStream одинакового размера - точечная замена без перестройки блоба)
+    if volt == "24V":
         conv = out_dir / ("conv_" + out_exe.name)
         p2 = subprocess.run(["python", str(OWEN / "convert_supply.py"), str(out_exe), str(conv), "24V"],
                             capture_output=True, timeout=60, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
@@ -748,7 +751,31 @@ async def api_flash_ske(request: Request):
             out_exe.unlink()
             conv.replace(out_exe)
         else:
-            return dict(ok=False, error="24V conversion failed (fallback)", output=patch_out + chr(10) + (p2.stdout or b"").decode("utf-8", errors="replace"))
+            return dict(ok=False, error="24V conversion failed", output=patch_out + chr(10) + (p2.stdout or b"").decode("utf-8", errors="replace"))
+        # FirmwareStream 220V -> 24V по содержимому (через ResourceReader)
+        dumpfw = ROOT / "ms_dumpfw.ps1"
+        fw220 = out_dir / "fw220.bin"
+        fw24 = out_dir / "fw24.bin"
+        # fw220 из out_exe (уже конвертирован и переименован), fw24 из нативного 24V-мастера
+        subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                        "-File", str(dumpfw), "-ExePath", str(out_exe), "-OutPath", str(fw220)], timeout=60)
+        native24 = OWEN / "ske01" / f"V2.02.{version}_24V_replicator.exe"
+        if not native24.exists():
+            return dict(ok=False, error=f"no native 24V master {native24.name} for FW transplant")
+        subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                        "-File", str(dumpfw), "-ExePath", str(native24), "-OutPath", str(fw24)], timeout=60)
+        if not fw220.exists() or not fw24.exists() or fw220.stat().st_size != fw24.stat().st_size:
+            return dict(ok=False, error="FW transplant skipped: size mismatch or dump failed")
+        exe_bytes = bytearray(out_exe.read_bytes())
+        pos = exe_bytes.find(fw220.read_bytes())
+        if pos < 0:
+            return dict(ok=False, error="FW220 bytes not found in converted exe")
+        fw24b = fw24.read_bytes()
+        exe_bytes[pos:pos + len(fw24b)] = fw24b
+        # DevTag: PR200ACA -> PR200DCA (одинаковая длина)
+        exe_bytes = bytearray(exe_bytes.replace(b"PR200ACA", b"PR200DCA"))
+        out_exe.write_bytes(exe_bytes)
+        patch_out += chr(10) + "[24V] FirmwareStream/DevTag заменены на 24V по содержимому"
     if not port:
         return dict(ok=True, output=patch_out + " (выбери порт ПР200 для прошивки)", exe=str(out_exe), flashed=False, started=False)
 

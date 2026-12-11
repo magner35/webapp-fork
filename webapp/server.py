@@ -724,7 +724,11 @@ async def api_flash_ske(request: Request):
     lines = [f"_InZn={serial}", "_In4mA=0", f"_In20mA={q20}"]
     npoints = 10 if version == "064" else 6
     for i in range(1, npoints + 1):
-        lines.append(f"_InK{i}={round(float(prol[f'K{i}']), 3)}")
+        kv = prol.get(f'K{i}')
+        if kv is None or kv == '':
+            lines.append(f"_InK{i}=0")  # точки 7..10 без пролива - ноль
+            continue
+        lines.append(f"_InK{i}={round(float(kv), 3)}")
         try:
             lines.append(f"_InFk{i}={int(float(prol[f'F{i}']))}")
         except (TypeError, ValueError):
@@ -776,9 +780,14 @@ async def api_flash_ske(request: Request):
         # fw220 из out_exe (уже конвертирован и переименован), fw24 из нативного 24V-мастера
         subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
                         "-File", str(dumpfw), "-ExePath", str(out_exe), "-OutPath", str(fw220)], timeout=60)
+        # донор FirmwareStream: нативный 24V-мастер той же версии, иначе любой 24V
+        # (прошивка прибора ПР200-24 не зависит от версии проекта)
         native24 = OWEN / "ske01" / f"V2.02.{version}_24V_replicator.exe"
         if not native24.exists():
-            return dict(ok=False, error=f"no native 24V master {native24.name} for FW transplant")
+            candidates = sorted((OWEN / "ske01").glob("*_24V_replicator.exe"))
+            if not candidates:
+                return dict(ok=False, error="no 24V master in ske01 for FW transplant")
+            native24 = candidates[0]
         subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
                         "-File", str(dumpfw), "-ExePath", str(native24), "-OutPath", str(fw24)], timeout=60)
         if not fw220.exists() or not fw24.exists() or fw220.stat().st_size != fw24.stat().st_size:

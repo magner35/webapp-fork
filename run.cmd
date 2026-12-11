@@ -52,6 +52,13 @@ echo [OK] ZK_HOME=%ZK_HOME%
 
 rem --- 6. Запуск сервера ---
 cd /d "%~dp0webapp"
+rem --- проверка занятости порта ---
+netstat -ano | findstr /C:":8088 " | findstr "LISTENING" >nul 2>nul
+if not errorlevel 1 (
+    echo [ВНИМАНИЕ] Порт 8088 уже занят - скорее всего, сервер уже запущен в другом окне.
+    set /p "GO=Запустить второй экземпляр всё равно? (y/n): "
+    if /i not "%GO%"=="y" goto :end
+)
 echo.
 echo === Сервер: http://127.0.0.1:8088  (остановка: Ctrl+C) ===
 start "" /min cmd /c "timeout /t 4 /nobreak >nul & start '' http://127.0.0.1:8088/"

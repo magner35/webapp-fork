@@ -734,9 +734,7 @@ async def api_flash_ske(request: Request):
         except (TypeError, ValueError):
             lines.append(f"_InFk{i}={prol[f'F{i}']}")
     lines.append(f"_InМаксРасход-лмин={prol['q_lm']}")
-    # 064: карта переменных не содержит Мкуб (offset не снят) - не патчим
-    if version != "064":
-        lines.append(f"_IN-Мкуб_or_Л={'0' if lm else '1'}")
+    lines.append(f"_IN-Мкуб_or_Л={'0' if lm else '1'}")  # 0=л/мин, 1=м3/час
     # 065 (РЕВ): реверсивные калибровки _InK1Р.. из обратной проливной;
     # нет обратной или поле пусто -> из основной таблицы (паритет с PS-версией)
     if version == "065":

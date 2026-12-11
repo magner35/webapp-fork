@@ -61,7 +61,7 @@ if not errorlevel 1 (
 )
 echo.
 echo === Сервер: http://127.0.0.1:8088  (остановка: Ctrl+C) ===
-start "" /min cmd /c "timeout /t 4 /nobreak >nul & start '' http://127.0.0.1:8088/"
+start "" /min powershell -NoProfile -Command "Start-Sleep 4; Start-Process 'http://127.0.0.1:8088/'"
 echo.
 python -m uvicorn server:app --host 127.0.0.1 --port 8088
 

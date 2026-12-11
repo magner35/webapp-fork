@@ -92,6 +92,20 @@ def run_ps(script: Path, args=None, timeout=900):
 
 # ---------------------------------------------------------------- static
 
+@app.get("/help")
+def help_page():
+    return FileResponse(ROOT / "help" / "index.html", media_type="text/html")
+
+
+@app.get("/help/{fname}")
+def help_file(fname: str):
+    p = ROOT / "help" / fname
+    if not p.exists() or ".." in fname:
+        return PlainTextResponse("not found", status_code=404)
+    mime = "image/png" if fname.endswith(".png") else "text/html"
+    return Response(p.read_bytes(), media_type=mime)
+
+
 @app.get("/")
 def index():
     return FileResponse(ROOT / "index.html", media_type="text/html")

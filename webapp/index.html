@@ -221,8 +221,8 @@
 </header>
 <main>
   <nav id="nav" class="tabs">
-    <button class="tab active" data-page="tasks">Производственные задания</button>
-    <button class="tab" data-page="plan">План производства</button>
+    <button class="tab active" data-page="tasks" title="Задания из «Учет клиентов», операции с ними, прошивка СКЭ и печать этикеток">Производственные задания</button>
+    <button class="tab" data-page="plan" title="Партии изделий, их содержимое, приёмка и статистика приёмки">План производства</button>
     <button class="theme-btn" id="nav-mode" title="переключить вид разделов: вкладки / кнопки">⇄</button>
   </nav>
 
@@ -233,9 +233,9 @@
       <h2 style="margin:0">Задания <span class="hint" id="tl-count"></span></h2>
       <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <label class="hint">статус:</label>
-        <select id="tl-filter" class="global-filter"></select>
-        <button id="btn-tlist" class="sec" style="padding:4px 12px">Обновить список</button>
-        <button id="btn-folders" class="sec" style="padding:4px 12px" title="найти папки заданий на Z:\Пр-во_общ\_Задания в производство\SPWR-FACTORY">Найти/обновить папки</button>
+        <select id="tl-filter" class="global-filter" title="Фильтр списка заданий по статусу: «Активные» = в разработке и в производстве; отгруженные и аннулированные видны через «все статусы»"></select>
+        <button id="btn-tlist" class="sec" style="padding:4px 12px" title="Загрузить список заданий из «Учет клиентов» заново">Обновить список</button>
+        <button id="btn-folders" class="sec" style="padding:4px 12px" title="Пересканировать диск Z: и связать номера заданий с папками на диске (колонка «Папка»):\Пр-во_общ\_Задания в производство\SPWR-FACTORY">Найти/обновить папки</button>
       </span>
     </div>
     <div id="tl-wrap" style="max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:0">
@@ -249,26 +249,26 @@
   <div class="card">
     <h2>Операции</h2>
     <div class="row" style="margin-bottom:10px">
-      <button id="btn-create">Создать/обновить задание в МойСклад</button>
-      <button id="btn-acclinked" class="sec" title="принять все привязанные изделия этого задания и их партии на склад готовой продукции">Принять связанные изделия</button>
+      <button id="btn-create" title="Нет задания с этим номером в МойСкладе — полное создание (техкарта, позиции, серийники, опросный лист). Есть — обновить серийные номера и комментарий">Создать/обновить задание в МойСклад</button>
+      <button id="btn-acclinked" class="sec" title="Принять на склад готовой продукции все изделия комплектации этого задания и их партии. Уже принятые и отгруженные заказчику не трогаются">Принять связанные изделия</button>
       <label class="rb" title="когда в МойСкладе у задания появится дата завершения производства — автоматически принять связанные изделия"><input type="checkbox" id="chk-autoacc">автоприёмка</label>
     </div>
     <div class="row" style="margin-bottom:10px">
       <label>Комплектация:</label>
-      <select id="k-shifr" class="global-filter" title="номенклатура: Датчик, статус «Действует»"></select>
-      <input type="number" id="k-count" min="1" step="1" value="1" style="width:60px" title="количество (обязательно)">
-      <button id="btn-kompl" class="sec">Добавить</button>
-      <button id="btn-rmkompl" class="sec btn-danger" title="удалить ВСЕ позиции этого шифра из комплектации задания">Удалить</button>
-      <button id="btn-rmempty" class="sec btn-danger" title="удалить позиции с пустым шифром (битые ссылки)">Удалить пустые</button>
+      <select id="k-shifr" class="global-filter" title="Шифр изделия из номенклатуры (датчики и ответная часть, статус «Действует»)"></select>
+      <input type="number" id="k-count" min="1" step="1" value="1" style="width:60px" title="Сколько свободных изделий выбранного шифра добавить в комплектацию задания">
+      <button id="btn-kompl" class="sec" title="Добавить выбранное количество свободных изделий в комплектацию задания в «Учет клиентов»">Добавить</button>
+      <button id="btn-rmkompl" class="sec btn-danger" title="Удалить из комплектации задания все позиции выбранного шифра (изделия станут свободными)">Удалить</button>
+      <button id="btn-rmempty" class="sec btn-danger" title="Удалить из комплектации позиции с пустым шифром — битые ссылки на удалённые изделия">Удалить пустые</button>
       <label for="tid"><b>ID</b></label>
-      <input type="number" id="tid" min="1" step="1" placeholder="577" style="width:70px">
-      <button id="btn-load">Поиск</button>
+      <input type="number" id="tid" min="1" step="1" placeholder="577" style="width:70px" title="ID записи задания в базе «Учет клиентов»">
+      <button id="btn-load" title="Открыть задание по ID: карточка, комплектация, выделение строки в списке">Поиск</button>
       <label for="cfgq"><b>№ задания</b></label>
-      <input type="number" id="cfgq" min="1" step="1" placeholder="1926" style="width:80px">
-      <button id="btn-findcfg">Поиск</button>
+      <input type="number" id="cfgq" min="1" step="1" placeholder="1926" style="width:80px" title="Номер задания (как в документах и МойСкладе)">
+      <button id="btn-findcfg" title="Найти задание по номеру">Поиск</button>
       <label for="serq"><b>№ ПИП</b></label>
-      <input type="text" id="serq" placeholder="260277" style="width:80px">
-      <button id="btn-findser">Поиск</button>
+      <input type="text" id="serq" placeholder="260277" style="width:80px" title="Серийный номер первичного измерительного преобразователя">
+      <button id="btn-findser" title="Найти задание по серийному номеру первичного измерительного преобразователя">Поиск</button>
     </div>
   </div>
 
@@ -281,12 +281,12 @@
         <span><span class="lbl">Отгрузить до:</span> <span id="t-ship"></span></span>
         <span><span class="lbl">Комментарий:</span> <span id="t-coment"></span></span>
       </div>
-      <button id="btn-ol" class="sec" style="padding:4px 12px">Просмотреть опросный лист</button>
+      <button id="btn-ol" class="sec" style="padding:4px 12px" title="Открыть опросный лист задания (собирается в один PDF при первом просмотре)">Просмотреть опросный лист</button>
     </div>
     <div class="summary" id="t-summary"></div>
     <div class="row" style="margin-top:8px">
-      <button id="btn-view" class="sec" style="padding:4px 12px">Подробно (с номерами)</button>
-      <button id="btn-proliv" class="sec" style="padding:4px 12px;margin-left:auto">Найти/обновить проливную</button>
+      <button id="btn-view" class="sec" style="padding:4px 12px" title="Переключить комплектацию: компактные группы / подробные строки с серийными номерами">Подробно (с номерами)</button>
+      <button id="btn-proliv" class="sec" style="padding:4px 12px;margin-left:auto" title="Найти на диске Z: и загрузить проливные таблицы для всех преобразователей задания">Найти/обновить проливную</button>
     </div>
     <table id="t-compact">
       <thead><tr><th>Наименование</th><th>Шифр изделия</th><th style="text-align:right">Кол-во</th><th style="text-align:center">Принято</th></tr></thead>
@@ -305,23 +305,23 @@
     <h2>Диагностика / Программирование</h2>
     <div class="row">
       <span class="lbl lbl-ske">СКЭ-Modbus:</span>
-      <select id="mb-port" style="min-width:110px"></select>
-      <select id="mb-baud" style="min-width:80px"></select>
+      <select id="mb-port" style="min-width:110px" title="COM-порт, к которому подключён СКЭ"></select>
+      <select id="mb-baud" style="min-width:80px" title="Скорость обмена Modbus (у СКЭ обычно 9600)"></select>
       <input type="number" id="mb-addr" min="1" max="247" value="18" style="width:50px" title="адрес Modbus">
-      <button id="mb-btn" class="sec">Подключиться</button>
+      <button id="mb-btn" class="sec" title="Включить сердцебиение: опрос регистра 512 раз в секунду. Повторное нажатие — отключить">Подключиться</button>
       <span id="mb-txt" style="padding:3px 12px;border-radius:6px;font-weight:700;font-size:12px;background:#e2e8f0;color:#64748b">OFFLINE</span>
       <span style="width:14px;border-left:2px solid var(--line);height:28px"></span>
       <span class="lbl lbl-pr">ПР200:</span>
-      <select id="pr-port" style="min-width:110px"></select>
-      <button id="pr-btn" class="sec">Подключиться</button>
+      <select id="pr-port" style="min-width:110px" title="COM-порт, к которому подключён ПР200"></select>
+      <button id="pr-btn" class="sec" title="Определить ПР200 по ОВЕН-протоколу: модель, питание, версия прошивки. Повторное нажатие — отключить">Подключиться</button>
       <span id="pr-txt" style="padding:3px 12px;border-radius:6px;font-weight:700;font-size:12px;background:#e2e8f0;color:#64748b">OFFLINE</span>
       <span id="sel-pip" style="padding:3px 10px;border-radius:6px;font-weight:700;font-size:12px;background:var(--st-none-bg);color:var(--st-none-tx)">выбери ПИП</span>
-      <label class="rb"><input type="checkbox" id="pg-lm">л/мин</label>
-      <select id="pg-ver" class="versel">
+      <label class="rb"><input type="checkbox" id="pg-lm" title="Единицы расхода для прошивки: галочка — литры в минуту, без — кубометры в час">л/мин</label>
+      <select id="pg-ver" class="versel" title="Версия проекта логики мастера прошивки">
         <option value="061" selected>061</option>
         <option value="065">065 (рев)</option>
       </select>
-      <button id="pg-flash" class="sec">Загрузить в СКЭ</button>
+      <button id="pg-flash" class="sec" title="Прошить ПР200: патч репликатора данными проливной и серийником, затем silent-загрузка. Тип питания определяется автоматически">Загрузить в СКЭ</button>
       <span id="flash-bar-wrap" style="display:none;position:relative;width:130px;height:20px;background:var(--st-none-bg);border-radius:6px;overflow:hidden;vertical-align:middle">
         <span id="flash-bar" style="position:absolute;top:0;left:0;bottom:0;width:0%;transition:width .3s"></span>
         <span id="flash-bar-txt" style="position:absolute;top:0;left:0;right:0;text-align:center;line-height:20px;font-size:11px;font-weight:700"></span>
@@ -332,12 +332,12 @@
   <div class="card">
     <h2>Печать этикеток (Brother P-touch)</h2>
     <div class="row">
-      <label style="display:flex;align-items:center;gap:5px"><input type="checkbox" id="lb-ske" checked> СКЭ-01</label>
-      <label style="display:flex;align-items:center;gap:5px"><input type="checkbox" id="lb-die" checked> ДИЭ-М18</label>
-      <button id="btn-labels" class="sec">Печать</button>
+      <label style="display:flex;align-items:center;gap:5px"><input type="checkbox" id="lb-ske" title="Печатать шаблон СКЭ-01"> СКЭ-01</label>
+      <label style="display:flex;align-items:center;gap:5px"><input type="checkbox" id="lb-die" title="Печатать шаблон ДИЭ-М18"> ДИЭ-М18</label>
+      <button id="btn-labels" class="sec" title="Напечатать этикетки по серийникам преобразователей открытого задания (только ещё не напечатанные)">Печать</button>
       <span style="width:16px"></span>
-      <input type="text" id="lb-custom" placeholder="произвольный №" style="width:130px">
-      <button id="btn-labels-custom" class="sec">Печать по №</button>
+      <input type="text" id="lb-custom" placeholder="произвольный №" style="width:130px" title="Серийный номер для печати вне задания">
+      <button id="btn-labels-custom" class="sec" title="Напечатать этикетки для произвольного номера">Печать по №</button>
       <span style="width:14px;border-left:2px solid var(--line);height:28px"></span>
       <button id="prn-status" class="sec" style="font-size:13px;font-weight:600;min-width:160px" title="">…</button>
     </div>

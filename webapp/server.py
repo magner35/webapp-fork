@@ -722,14 +722,17 @@ async def api_flash_ske(request: Request):
     out_exe = out_dir / f"SKE_{version}_{volt}_{serial}_{stamp}.exe"
     q20 = prol["q_lm"] if lm else prol["q_m3h"]
     lines = [f"_InZn={serial}", "_In4mA=0", f"_In20mA={q20}"]
-    for i in range(1, 7):
+    npoints = 10 if version == "064" else 6
+    for i in range(1, npoints + 1):
         lines.append(f"_InK{i}={round(float(prol[f'K{i}']), 3)}")
         try:
             lines.append(f"_InFk{i}={int(float(prol[f'F{i}']))}")
         except (TypeError, ValueError):
             lines.append(f"_InFk{i}={prol[f'F{i}']}")
     lines.append(f"_InМаксРасход-лмин={prol['q_lm']}")
-    lines.append(f"_IN-Мкуб_or_Л={'0' if lm else '1'}")
+    # 064: карта переменных не содержит Мкуб (offset не снят) - не патчим
+    if version != "064":
+        lines.append(f"_IN-Мкуб_or_Л={'0' if lm else '1'}")
     # 065 (РЕВ): реверсивные калибровки _InK1Р.. из обратной проливной;
     # нет обратной или поле пусто -> из основной таблицы (паритет с PS-версией)
     if version == "065":

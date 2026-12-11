@@ -5,6 +5,7 @@ SQL = dict(
     password="УКАЖИ_ПАРОЛЬ",
     database="spwr_factory",
     login_timeout=15,
+    timeout=120,
 )
 # Токен МойСклада можно держать файлом или вписать сюда напрямую
 MS_TOKEN_FILE = "zk/skills/moysklad/token.txt"

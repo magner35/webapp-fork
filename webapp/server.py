@@ -614,6 +614,47 @@ def api_prolivpdf(serial: str, rev: str = ""):
         return Response(pdf.read_bytes(), media_type="application/pdf")
     return dict(ok=False, error="conversion failed")
 
+def _parse_proliv_sheet(sh):
+    import proliv
+    out = {}
+    for key, ref in proliv.CELLS.items():
+        r, c = proliv.cell_ref(ref)
+        try:
+            v = sh.cell_value(r, c)
+            if isinstance(v, float) and v == int(v):
+                v = int(v)
+        except Exception:
+            v = None
+        out[key] = v
+    return out
+
+@app.get("/api/proliv-file")
+def api_proliv_file(path: str = ""):
+    # произвольный файл проливной по пути (для прошивки без поиска по Z:)
+    import proliv
+    p = (path or "").strip().strip('"')
+    if not p or not os.path.isfile(p):
+        return dict(ok=False, error="файл не найден: " + p)
+    try:
+        import xlrd
+        sh = xlrd.open_workbook(p).sheet_by_index(0)
+        return dict(ok=True, found=True, path=p, **_parse_proliv_sheet(sh))
+    except Exception as e:
+        return dict(ok=False, error=f"не удалось разобрать файл: {e}")
+
+@app.post("/api/proliv-file")
+async def api_proliv_file_upload(request: Request):
+    # проливной файл, выбранный в браузере: сырые байты -> xlrd из памяти
+    data = await request.body()
+    if not data:
+        return dict(ok=False, error="пустой файл")
+    try:
+        import xlrd
+        sh = xlrd.open_workbook(file_contents=data).sheet_by_index(0)
+        return dict(ok=True, found=True, path="(выбранный файл)", **_parse_proliv_sheet(sh))
+    except Exception as e:
+        return dict(ok=False, error=f"не удалось разобрать файл: {e}")
+
 # ---------------------------------------------------------------- op/* -> PS scripts
 
 @app.post("/api/op/{op}/{task_id}")

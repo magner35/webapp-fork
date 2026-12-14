@@ -322,7 +322,7 @@
         <option value="065">065 (рев)</option>
         <option value="064">064 (10 точек)</option>
       </select>
-      <button id="pg-manual" class="sec" title="Прошивка с вручную введённой проливной таблицей (импульсы, коэффициенты, максимальный расход) — без поиска файла проливной на диске">Свои значения</button>
+      <button id="pg-manual" class="sec" title="Прошивка с произвольной проливной: указать файл (.xls/.xlsx) с диска или ввести значения вручную">Свои значения</button>
       <button id="pg-flash" class="sec" title="Прошить ПР200: патч репликатора данными проливной и серийником, затем silent-загрузка. Тип питания определяется автоматически">Загрузить в СКЭ</button>
       <span id="flash-bar-wrap" style="display:none;position:relative;width:130px;height:20px;background:var(--st-none-bg);border-radius:6px;overflow:hidden;vertical-align:middle">
         <span id="flash-bar" style="position:absolute;top:0;left:0;bottom:0;width:0%;transition:width .3s"></span>
@@ -417,9 +417,17 @@
   <div id="manual-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:100;align-items:center;justify-content:center">
     <div style="background:var(--card);border:1px solid var(--line);border-radius:10px;min-width:420px;max-width:92vw;max-height:90vh;overflow:auto;padding:16px 20px;box-shadow:0 10px 40px rgba(0,0,0,.4)">
       <div class="row" style="justify-content:space-between;margin-bottom:12px">
-        <h2 style="margin:0">Проливная — ручной ввод</h2>
+        <h2 style="margin:0">Проливная — свой файл или ручной ввод</h2>
         <button id="mn-close" class="sec" style="padding:2px 10px">✕</button>
       </div>
+      <div class="row" style="margin-bottom:8px">
+        <label for="mn-path" style="min-width:220px">Файл проливной (.xls/.xlsx):</label>
+        <input type="text" id="mn-path" style="width:330px" placeholder="путь к файлу, например Z:\...\260277.xls" title="Путь к файлу проливной на диске (можно вставить из Проводника). Кнопка «Из файла» читает его и заполняет таблицу">
+        <button id="mn-loadpath" class="sec" title="Прочитать файл проливной по указанному пути и заполнить таблицу его значениями">Из файла</button>
+        <button id="mn-pick" class="sec" title="Выбрать файл проливной в окне выбора файлов и заполнить таблицу его значениями">Выбрать…</button>
+        <input type="file" id="mn-file" accept=".xls,.xlsx" style="display:none">
+      </div>
+      <div class="row" id="mn-fileinfo" style="display:none;margin-bottom:8px" title="Данные шапки прочитанного файла проливной: серийный номер ПИП, эталон и дата проливки"></div>
       <div class="row" style="margin-bottom:8px">
         <label style="min-width:120px">ПИП:</label><span id="mn-serial" style="font-weight:700"></span>
         <label style="min-width:60px;margin-left:18px">Версия:</label><span id="mn-ver" style="font-weight:700"></span>
@@ -1826,6 +1834,49 @@ function mnFillFromLoaded() {
   }
 }
 
+function mnApplyParsed(p, srcLabel) {
+  $("#mn-qlm").value = (p.q_lm != null && p.q_lm !== "") ? p.q_lm : "";
+  $("#mn-qm3").value = (p.q_m3h != null && p.q_m3h !== "") ? p.q_m3h : "";
+  const n = npointsFor($("#pg-ver").value || "061");
+  for (let i = 1; i <= n; i++) {
+    const k = p["K" + i], f = p["F" + i];
+    $("#mn-k" + i).value = (k == null || k === "") ? "" : k;
+    $("#mn-f" + i).value = (f == null || f === "") ? "" : f;
+  }
+  const info = $("#mn-fileinfo");
+  info.style.display = "";
+  info.innerHTML = `В файле: ПИП <b>${p.pip != null ? p.pip : "?"}</b>` +
+    (p.etalon != null && p.etalon !== "" ? `, эталон ${p.etalon}` : "") +
+    (p.date != null && p.date !== "" ? `, дата ${p.date}` : "") +
+    ` — источник: ${srcLabel}`;
+}
+
+$("#mn-loadpath").onclick = async () => {
+  const p = $("#mn-path").value.trim();
+  if (!p) { setStatus("Укажи путь к файлу проливной", "status-err"); return; }
+  try {
+    const d = await call("/api/proliv-file?path=" + encodeURIComponent(p));
+    if (!d.ok) { setStatus(d.error || "Не удалось разобрать файл", "status-err"); return; }
+    mnApplyParsed(d, "файл " + p);
+    let pts = 0;
+    for (let i = 1; i <= 10; i++) { const v = d["K" + i]; if (v != null && v !== "") pts++; }
+    appendLog(`Проливная из файла ${p}: ПИП ${d.pip != null ? d.pip : "?"}, точек: ${pts}`, true);
+  } catch (e) { setStatus("Ошибка чтения файла: " + e, "status-err"); }
+};
+$("#mn-pick").onclick = () => $("#mn-file").click();
+$("#mn-file").onchange = async () => {
+  const f = $("#mn-file").files[0];
+  if (!f) return;
+  try {
+    const r = await fetch("/api/proliv-file", { method: "POST", body: await f.arrayBuffer(), headers: { "Content-Type": "application/octet-stream" } });
+    const d = await r.json();
+    if (!d.ok) { setStatus(d.error || "Не удалось разобрать файл", "status-err"); return; }
+    $("#mn-path").value = f.name;
+    mnApplyParsed(d, "выбранный файл " + f.name);
+    appendLog(`Проливная из файла ${f.name}: ПИП ${d.pip != null ? d.pip : "?"}`, true);
+  } catch (e) { setStatus("Ошибка чтения файла: " + e, "status-err"); }
+};
+
 $("#pg-manual").onclick = () => {
   if (!selectedPipSerial) { setStatus("Выбери ПИП в таблице комплектации", "status-err"); return; }
   mnBuildGrid();
@@ -1856,7 +1907,7 @@ $("#mn-flash").onclick = () => {
   if (!(qlm > 0)) { setStatus("Укажи максимальный расход (л/мин)", "status-err"); return; }
   if (!(qm3 > 0)) { setStatus("Укажи расход 20 мА (м³/ч)", "status-err"); return; }
   const n = npointsFor(ver);
-  const proliv = { found: true, manual: true, path: "ручной ввод", q_lm: qlm, q_m3h: qm3 };
+  const proliv = { found: true, manual: true, path: $("#mn-path").value.trim() || "ручной ввод", q_lm: qlm, q_m3h: qm3 };
   let filled = 0;
   for (let i = 1; i <= n; i++) {
     const ks = $("#mn-k" + i).value.trim(), fs = $("#mn-f" + i).value.trim();

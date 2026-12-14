@@ -322,6 +322,7 @@
         <option value="065">065 (рев)</option>
         <option value="064">064 (10 точек)</option>
       </select>
+      <button id="pg-manual" class="sec" title="Прошивка с вручную введённой проливной таблицей (импульсы, коэффициенты, максимальный расход) — без поиска файла проливной на диске">Свои значения</button>
       <button id="pg-flash" class="sec" title="Прошить ПР200: патч репликатора данными проливной и серийником, затем silent-загрузка. Тип питания определяется автоматически">Загрузить в СКЭ</button>
       <span id="flash-bar-wrap" style="display:none;position:relative;width:130px;height:20px;background:var(--st-none-bg);border-radius:6px;overflow:hidden;vertical-align:middle">
         <span id="flash-bar" style="position:absolute;top:0;left:0;bottom:0;width:0%;transition:width .3s"></span>
@@ -413,6 +414,31 @@
     </div>
   </section>
 
+  <div id="manual-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:100;align-items:center;justify-content:center">
+    <div style="background:var(--card);border:1px solid var(--line);border-radius:10px;min-width:420px;max-width:92vw;max-height:90vh;overflow:auto;padding:16px 20px;box-shadow:0 10px 40px rgba(0,0,0,.4)">
+      <div class="row" style="justify-content:space-between;margin-bottom:12px">
+        <h2 style="margin:0">Проливная — ручной ввод</h2>
+        <button id="mn-close" class="sec" style="padding:2px 10px">✕</button>
+      </div>
+      <div class="row" style="margin-bottom:8px">
+        <label style="min-width:120px">ПИП:</label><span id="mn-serial" style="font-weight:700"></span>
+        <label style="min-width:60px;margin-left:18px">Версия:</label><span id="mn-ver" style="font-weight:700"></span>
+      </div>
+      <div class="row" style="margin-bottom:8px">
+        <label for="mn-qlm" style="min-width:220px">Максимальный расход, л/мин:</label>
+        <input type="number" id="mn-qlm" step="any" min="0" style="width:110px" title="Максимальный расход в литрах в минуту: пишется в переменную «МаксРасход-лмин» и служит порогом 20 мА при прошивке в литрах">
+        <label for="mn-qm3" style="min-width:150px;margin-left:18px">Расход 20 мА, м³/ч:</label>
+        <input type="number" id="mn-qm3" step="any" min="0" style="width:110px" title="Расход в кубометрах в час, соответствующий току 20 мА: служит порогом 20 мА при прошивке в кубометрах в час">
+      </div>
+      <div id="mn-grid" style="margin:10px 0"></div>
+      <p class="hint">Строка с пустыми полями пропускается (точка не прошивается). Импульсы — целое число, коэффициент — дробное число. Для версии 065 нужно заполнить все 6 точек.</p>
+      <div class="row" style="margin-top:12px">
+        <button id="mn-flash">Прошить с этими значениями</button>
+        <button id="mn-fill" class="sec" title="Заполнить поля значениями загруженной проливной выбранного ПИП (если она загружена)">Из загруженной</button>
+        <button id="mn-clear" class="sec">Очистить</button>
+      </div>
+    </div>
+  </div>
   <div id="settings-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:100;align-items:center;justify-content:center">
     <div style="background:var(--card);border:1px solid var(--line);border-radius:10px;min-width:640px;max-width:92vw;max-height:90vh;overflow:auto;padding:16px 20px;box-shadow:0 10px 40px rgba(0,0,0,.4)">
       <div class="row" style="justify-content:space-between;margin-bottom:12px">
@@ -1664,6 +1690,8 @@ function updateSelPipLabel() {
     const flashed = flashedSerials.hasOwnProperty(selectedPipSerial);
     const btn = $("#pg-flash");
     if (btn) { btn.disabled = flashed; btn.title = flashed ? "уже прошит" : ""; }
+    const mbtn = $("#pg-manual");
+    if (mbtn) { mbtn.disabled = flashed; mbtn.title = flashed ? "уже прошит" : "Прошивка с вручную введённой проливной таблицей (импульсы, коэффициенты, максимальный расход) — без поиска файла проливной на диске"; }
   } else {
     el.textContent = "выбери ПИП в таблице";
     el.style.background = "var(--st-none-bg)";
@@ -1672,22 +1700,9 @@ function updateSelPipLabel() {
     if (btn) { btn.disabled = true; btn.title = ""; }
   }
 }
-$("#pg-flash").onclick = async () => {
-  const serial = selectedPipSerial;
-  if (!serial) { setStatus("Выбери ПИП в таблице комплектации", "status-err"); return; }
-  const ver = $("#pg-ver").value || "061";
-  const isLm = $("#pg-lm").checked;
-  const prolivEl = document.getElementById("proliv-" + serial);
-  const prolivJson = prolivEl?.dataset.proliv || "";
-  if (!prolivJson) {
-    appendLog(`Загрузка в СКЭ [${serial}]: нет данных проливной — сначала нажми «Найти/обновить проливную»`, false);
-    setStatus("Нет проливной для " + serial, "status-err");
-    return;
-  }
-  let proliv;
-  try { proliv = JSON.parse(prolivJson); } catch { setStatus("Ошибка данных проливной", "status-err"); return; }
+async function doFlash(serial, ver, isLm, proliv, manual = false) {
   const comPort = $("#pr-port")?.value || "";
-  appendLog(`Загрузка в СКЭ [${serial}, вер ${ver}${isLm ? ", л/мин" : ""}] — определение типа питания...`);
+  appendLog(`Загрузка в СКЭ [${serial}, вер ${ver}${isLm ? ", л/мин" : ""}${manual ? ", проливная — ручной ввод" : ""}] — определение типа питания...`);
   setStatus("Определение типа питания ПР200...");
   try {
     const d = await call("/api/flash-ske", {
@@ -1762,6 +1777,101 @@ $("#pg-flash").onclick = async () => {
     appendLog(`Ошибка загрузки в СКЭ: ${err}`, false);
     setStatus("Ошибка загрузки", "status-err");
   }
+}
+
+$("#pg-flash").onclick = async () => {
+  const serial = selectedPipSerial;
+  if (!serial) { setStatus("Выбери ПИП в таблице комплектации", "status-err"); return; }
+  const ver = $("#pg-ver").value || "061";
+  const isLm = $("#pg-lm").checked;
+  const prolivEl = document.getElementById("proliv-" + serial);
+  const prolivJson = prolivEl?.dataset.proliv || "";
+  if (!prolivJson) {
+    appendLog(`Загрузка в СКЭ [${serial}]: нет данных проливной — нажми «Найти/обновить проливную» или «Свои значения» для ручного ввода`, false);
+    setStatus("Нет проливной для " + serial, "status-err");
+    return;
+  }
+  let proliv;
+  try { proliv = JSON.parse(prolivJson); } catch { setStatus("Ошибка данных проливной", "status-err"); return; }
+  doFlash(serial, ver, isLm, proliv, false);
+};
+
+// --- проливная — ручной ввод ---
+const npointsFor = v => v === "064" ? 10 : 6;
+
+function mnBuildGrid() {
+  const n = npointsFor($("#pg-ver").value || "061");
+  let h = `<div style="display:grid;grid-template-columns:34px 1fr 1fr;gap:4px 10px;align-items:center;max-width:340px">
+    <span></span><span class="hint" style="text-align:center">Импульсы F</span><span class="hint" style="text-align:center">Коэфф. K</span>`;
+  for (let i = 1; i <= n; i++) {
+    h += `<span style="text-align:right;font-size:12px">${i}.</span>
+      <input type="number" id="mn-f${i}" step="1" style="width:100%" title="Импульсы точки ${i} — целое число (частота)">
+      <input type="number" id="mn-k${i}" step="any" style="width:100%" title="Коэффициент точки ${i}">`;
+  }
+  $("#mn-grid").innerHTML = h + `</div>`;
+}
+
+function mnFillFromLoaded() {
+  const serial = selectedPipSerial;
+  const el = serial ? document.getElementById("proliv-" + serial) : null;
+  let p = null;
+  try { p = el?.dataset.proliv ? JSON.parse(el.dataset.proliv) : (prolivCache.get(serial) || null); } catch {}
+  $("#mn-qlm").value = (p && p.q_lm != null && p.q_lm !== "") ? p.q_lm : "";
+  $("#mn-qm3").value = (p && p.q_m3h != null && p.q_m3h !== "") ? p.q_m3h : "";
+  const n = npointsFor($("#pg-ver").value || "061");
+  for (let i = 1; i <= n; i++) {
+    const k = p ? p["K" + i] : null, f = p ? p["F" + i] : null;
+    $("#mn-k" + i).value = (k == null || k === "") ? "" : k;
+    $("#mn-f" + i).value = (f == null || f === "") ? "" : f;
+  }
+}
+
+$("#pg-manual").onclick = () => {
+  if (!selectedPipSerial) { setStatus("Выбери ПИП в таблице комплектации", "status-err"); return; }
+  mnBuildGrid();
+  $("#mn-serial").textContent = selectedPipSerial;
+  $("#mn-ver").textContent = $("#pg-ver").value || "061";
+  mnFillFromLoaded();
+  $("#manual-modal").style.display = "flex";
+};
+$("#mn-close").onclick = () => { $("#manual-modal").style.display = "none"; };
+$("#manual-modal").addEventListener("click", (e) => {
+  if (e.target.id === "manual-modal") $("#manual-modal").style.display = "none";
+});
+$("#mn-fill").onclick = () => mnFillFromLoaded();
+$("#mn-clear").onclick = () => { $("#mn-qlm").value = ""; $("#mn-qm3").value = ""; mnBuildGrid(); };
+$("#pg-ver").addEventListener("change", () => {
+  if ($("#manual-modal").style.display === "flex") {
+    mnBuildGrid();
+    $("#mn-ver").textContent = $("#pg-ver").value || "061";
+  }
+});
+$("#mn-flash").onclick = () => {
+  const serial = selectedPipSerial;
+  if (!serial) { setStatus("Выбери ПИП в таблице комплектации", "status-err"); return; }
+  const ver = $("#pg-ver").value || "061";
+  const isLm = $("#pg-lm").checked;
+  const qlm = parseFloat($("#mn-qlm").value);
+  const qm3 = parseFloat($("#mn-qm3").value);
+  if (!(qlm > 0)) { setStatus("Укажи максимальный расход (л/мин)", "status-err"); return; }
+  if (!(qm3 > 0)) { setStatus("Укажи расход 20 мА (м³/ч)", "status-err"); return; }
+  const n = npointsFor(ver);
+  const proliv = { found: true, manual: true, path: "ручной ввод", q_lm: qlm, q_m3h: qm3 };
+  let filled = 0;
+  for (let i = 1; i <= n; i++) {
+    const ks = $("#mn-k" + i).value.trim(), fs = $("#mn-f" + i).value.trim();
+    if (ks === "" && fs === "") continue;
+    const k = parseFloat(ks);
+    if (!isFinite(k) || k <= 0) { setStatus(`Точка ${i}: коэффициент — число больше нуля`, "status-err"); return; }
+    const f = Number(fs);
+    if (!Number.isInteger(f) || f <= 0) { setStatus(`Точка ${i}: импульсы — целое число больше нуля`, "status-err"); return; }
+    proliv["K" + i] = k; proliv["F" + i] = f;
+    filled++;
+  }
+  if (!filled) { setStatus("Заполни хотя бы одну точку калибровки", "status-err"); return; }
+  if (ver === "065" && filled < 6) { setStatus("Для версии 065 заполни все 6 точек: при отсутствии обратной проливной реверсивные коэффициенты берутся из этих значений", "status-err"); return; }
+  $("#manual-modal").style.display = "none";
+  doFlash(serial, ver, isLm, proliv, true);
 };
 $("#btn-labels").onclick = () => withBusy($("#btn-labels"), async () => {
   const id = await getId(); if (!id) return;

@@ -466,11 +466,16 @@ def add_kompl(task_id, shifr, count, dry_run=False):
         if free < count:
             out.w(f"WARN: [{shifr}] requested {count}, free only {free} -> continuing with available {free}")
         take = min(count, free)
+        # приоритет: сначала принятые на склад (2_принят), потом остальные по ID
         cur.execute("SELECT TOP %d pi.ID AS id, pi.SerialNamber AS ser, pi.ProduktShifrCalc AS sh, "
                     "pi.ItemStatus AS st FROM qdfProduktItem pi "
-                    "WHERE pi.AutoInvoiceIDCalc IS NULL AND pi.ProduktShifrCalc = %s ORDER BY pi.ID",
+                    "WHERE pi.AutoInvoiceIDCalc IS NULL AND pi.ProduktShifrCalc = %s "
+                    "ORDER BY CASE WHEN pi.ItemStatus = N'2_принят' THEN 0 ELSE 1 END, pi.ID",
                     (take, shifr))
         items = cur.fetchall()
+        acc = sum(1 for r in items if r["st"] == "2_принят")
+        if acc:
+            out.w(f"PRIOR: принятых среди добавляемых: {acc} из {len(items)}")
         added = 0
         for r in items:
             if dry_run:

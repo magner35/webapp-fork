@@ -387,9 +387,18 @@
     </div>
     <div class="card" id="plan-items-card" style="display:none">
       <h2 style="margin:0">Содержимое партии <span class="hint" id="plan-items-title"></span></h2>
+      <div class="row" style="margin:8px 0;flex-wrap:wrap">
+        <button id="pi-accept" class="sec" title="Принять на склад готовой продукции отмеченные изделия партии (дата приёмки — сегодня)">Принять</button>
+        <button id="pi-unaccept" class="sec" title="Вернуть отмеченные принятые изделия в план производства: очистить дату приёмки и статус приёмки">Отменить приёмку</button>
+        <span style="width:14px;border-left:2px solid var(--line);height:24px"></span>
+        <button id="pi-addsame" class="sec" title="Добавить в партию ещё изделия того же шифра, что и партия (например, партия ДИЭ-М18-И → добавится ДИЭ-М18-И)">Добавить однотипный</button>
+        <input type="number" id="pi-addcount" min="1" step="1" value="1" style="width:56px" title="Сколько однотипных изделий добавить в партию">
+        <span style="width:14px;border-left:2px solid var(--line);height:24px"></span>
+        <button id="pi-del" class="sec btn-danger" title="Удалить отмеченные изделия из партии (привязанные к заданиям и отгруженные не удаляются)">Удалить</button>
+      </div>
       <div id="plan-items-wrap" style="max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:0">
         <table id="plan-items">
-          <thead><tr><th>ID</th><th>Шифр изделия</th><th>Номер счёта (авто)</th><th>Статус</th><th>Наименование</th><th>Отчётный период</th><th>Дата приёмки</th><th>Дата отгрузки</th><th>Факт. отгрузка</th></tr></thead>
+          <thead><tr><th style="width:26px"><input type="checkbox" id="pi-selall" title="Отметить все изделия партии / снять отметки"></th><th>ID</th><th>Шифр изделия</th><th>Номер счёта (авто)</th><th>Статус</th><th>Наименование</th><th>Отчётный период</th><th>Дата приёмки</th><th>Дата отгрузки</th><th>Факт. отгрузка</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
@@ -741,6 +750,7 @@ function makePlanView(P, title) {
     el("plan-items-card").style.display = "";
     el("plan-items-title").textContent = `— ${batch.shifr} ${String.fromCharCode(215)}${batch.cnt} (партия ${batch.id})`;
     const tb = el("plan-items").querySelector("tbody"); tb.innerHTML = "";
+    const selAll = el("pi-selall"); if (selAll) selAll.checked = false;
     setStatus(`Загрузка содержимого партии ${batch.id}...`);
     try {
       const d = await call("/api/plan/" + batch.id);
@@ -748,7 +758,7 @@ function makePlanView(P, title) {
       if (!d.ok) throw new Error(d.error || "ошибка SQL");
       d.items.forEach(it => {
         const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${it.id}</td><td>${esc(it.shifr || "—")}</td><td>${esc(it.inv || "—")}</td><td>${esc(it.status || "—")}</td><td>${esc(it.name || "—")}</td><td>${esc(it.period || "—")}</td><td>${esc(it.acc || "—")}</td><td>${esc(it.ship || "—")}</td><td>${esc(it.fact || "—")}</td>`;
+        tr.innerHTML = `<td><input type="checkbox" class="pi-cb" data-id="${it.id}" title="Отметить изделие для операций «Принять», «Отменить приёмку», «Удалить»"></td><td>${it.id}</td><td>${esc(it.shifr || "—")}</td><td>${esc(it.inv || "—")}</td><td>${esc(it.status || "—")}</td><td>${esc(it.name || "—")}</td><td>${esc(it.period || "—")}</td><td>${esc(it.acc || "—")}</td><td>${esc(it.ship || "—")}</td><td>${esc(it.fact || "—")}</td>`;
         tb.appendChild(tr);
       });
       setStatus(`Партия ${batch.id}: ${d.items.length} поз.`, "status-ok");
@@ -757,6 +767,77 @@ function makePlanView(P, title) {
       setStatus("Ошибка загрузки партии", "status-err");
     }
   }
+  // --- операции с отмеченными изделиями содержимого партии ---
+  function piSelectedIds() {
+    return [...el("plan-items").querySelectorAll("tbody input.pi-cb:checked")].map(cb => parseInt(cb.dataset.id, 10));
+  }
+  function piCheckIds() {
+    const ids = piSelectedIds();
+    if (!ids.length) { setStatus("Отметь изделия галочками в таблице содержимого", "status-err"); return null; }
+    return ids;
+  }
+  if (el("pi-selall")) el("pi-selall").onchange = () => {
+    const on = el("pi-selall").checked;
+    el("plan-items").querySelectorAll("tbody input.pi-cb").forEach(cb => cb.checked = on);
+  };
+  el("pi-accept").onclick = () => withBusy(el("pi-accept"), async () => {
+    const ids = piCheckIds(); if (!ids) return;
+    if (!confirm(`Принять на склад ГП отмеченные изделия (${ids.length} шт.)?\nДата приёмки — сегодня.`)) return;
+    try {
+      const d = await call("/api/planacceptitems", { ids });
+      if (!d.ok) throw new Error(d.error || "ошибка");
+      appendLog(`[${title}] Партия ${sel.id}: принято изделий ${d.items}${d.skipped ? `, пропущено (уже принятые): ${d.skipped}` : ""}`, true);
+      setStatus(`Принято ${d.items} изд.`, "status-ok");
+      await loadItems(sel); await load();
+    } catch (e) {
+      appendLog("Приёмка изделий не выполнена: " + e.message, false);
+      setStatus("Ошибка приёмки изделий", "status-err");
+    }
+  });
+  el("pi-unaccept").onclick = () => withBusy(el("pi-unaccept"), async () => {
+    const ids = piCheckIds(); if (!ids) return;
+    if (!confirm(`Отменить приёмку отмеченных изделий (${ids.length} шт.)?\nОни вернутся в план производства, дата приёмки будет очищена.`)) return;
+    try {
+      const d = await call("/api/planunacceptitems", { ids });
+      if (!d.ok) throw new Error(d.error || "ошибка");
+      appendLog(`[${title}] Партия ${sel.id}: приёмка отменена у ${d.items} изд.${d.skipped ? `, пропущено (не были приняты): ${d.skipped}` : ""}`, true);
+      setStatus(`Приёмка отменена (${d.items} изд.)`, "status-ok");
+      await loadItems(sel); await load();
+    } catch (e) {
+      appendLog("Отмена приёмки не выполнена: " + e.message, false);
+      setStatus("Ошибка отмены приёмки", "status-err");
+    }
+  });
+  el("pi-addsame").onclick = () => withBusy(el("pi-addsame"), async () => {
+    if (!sel) { setStatus("Сначала выбери партию в списке", "status-err"); return; }
+    const cnt = parseInt(el("pi-addcount").value, 10);
+    if (!cnt || cnt < 1) { setStatus("Количество должно быть ≥ 1", "status-err"); return; }
+    if (!confirm(`Добавить в партию ${sel.id} ещё ${cnt} шт. «${sel.shifr}»?`)) return;
+    try {
+      const d = await call("/api/planadditem", { id: sel.id, count: cnt });
+      if (!d.ok) throw new Error(d.error || "ошибка");
+      appendLog(`[${title}] Партия ${sel.id} (${sel.shifr}): добавлено ${d.added} однотипных изделий`, true);
+      setStatus(`Добавлено ${d.added} изд.`, "status-ok");
+      await loadItems(sel); await load();
+    } catch (e) {
+      appendLog("Добавление не выполнено: " + e.message, false);
+      setStatus("Ошибка добавления изделий", "status-err");
+    }
+  });
+  el("pi-del").onclick = () => withBusy(el("pi-del"), async () => {
+    const ids = piCheckIds(); if (!ids) return;
+    if (!confirm(`Удалить отмеченные изделия (${ids.length} шт.) из партии ${sel.id}?\nДействие необратимо. Привязанные к заданиям и отгруженные не удаляются.`)) return;
+    try {
+      const d = await call("/api/plandelitems", { ids });
+      if (!d.ok) throw new Error(d.error || "ошибка");
+      appendLog(`[${title}] Партия ${sel.id}: удалено изделий ${d.deleted}`, true);
+      setStatus(`Удалено ${d.deleted} изд.`, "status-ok");
+      await loadItems(sel); await load();
+    } catch (e) {
+      appendLog("Удаление не выполнено: " + e.message, false);
+      setStatus("Ошибка удаления изделий", "status-err");
+    }
+  });
   async function accept(finish, date) {
     if (!sel) { setStatus("Сначала выбери партию в списке", "status-err"); return; }
     setStatus(`Приём партии ${sel.id} (${sel.shifr} ×${sel.cnt})...`);

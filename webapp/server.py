@@ -482,6 +482,116 @@ async def api_plandel(request: Request):
         conn.commit()
     return dict(ok=True, deleted=1)
 
+def _item_ids(b):
+    ids = []
+    for x in (b.get("ids") or []):
+        try:
+            v = int(x)
+            if v > 0:
+                ids.append(v)
+        except (TypeError, ValueError):
+            pass
+    return sorted(set(ids))
+
+@app.post("/api/planacceptitems")
+async def api_planacceptitems(request: Request):
+    # приёмка выбранных изделий партии на склад ГП (дата приёмки - сегодня)
+    b = await request.json()
+    ids = _item_ids(b)
+    if not ids:
+        return dict(ok=False, error="ids required")
+    idl = ",".join(map(str, ids))
+    guard = "" if b.get("force") is True else \
+        f" AND (ItemStatus IS NULL OR ItemStatus <> N'{ST_PRINYAT}')"
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("SELECT DISTINCT PurtNamber FROM tblProduktItem WHERE ID IN (%s)" % idl)
+        for (bid,) in cur.fetchall():
+            if not batch_is_allowed(cur, bid):
+                return dict(ok=False, error=f"batch {bid} not allowed")
+        cur.execute(f"UPDATE tblProduktItem SET ItemStatus = N'{ST_PRINYAT}', "
+                    f"DataAcceptance = GETDATE(), ReportingPeriod = GETDATE(), LocationID = 3, "
+                    f"UserName = 'webapp' WHERE ID IN ({idl}){guard}")
+        n = cur.rowcount
+        conn.commit()
+    return dict(ok=True, items=n, skipped=len(ids) - n)
+
+@app.post("/api/planunacceptitems")
+async def api_planunacceptitems(request: Request):
+    # отмена приёмки выбранных изделий: возврат в план производства
+    b = await request.json()
+    ids = _item_ids(b)
+    if not ids:
+        return dict(ok=False, error="ids required")
+    idl = ",".join(map(str, ids))
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("SELECT DISTINCT PurtNamber FROM tblProduktItem WHERE ID IN (%s)" % idl)
+        for (bid,) in cur.fetchall():
+            if not batch_is_allowed(cur, bid):
+                return dict(ok=False, error=f"batch {bid} not allowed")
+        cur.execute(f"UPDATE tblProduktItem SET ItemStatus = N'{ST_PLAN}', DataAcceptance = NULL, "
+                    f"LocationID = NULL, UserName = 'webapp' "
+                    f"WHERE ID IN ({idl}) AND ItemStatus = N'{ST_PRINYAT}'")
+        n = cur.rowcount
+        conn.commit()
+    return dict(ok=True, items=n, skipped=len(ids) - n)
+
+@app.post("/api/planadditem")
+async def api_planadditem(request: Request):
+    # добавить в партию однотипные изделия (тот же шифр, что у партии)
+    b = await request.json()
+    bid = int(b.get("id") or 0)
+    cnt = int(b.get("count") or 1)
+    if bid < 1 or cnt < 1 or cnt > 500:
+        return dict(ok=False, error="id and count 1..500 required")
+    with db() as conn, conn.cursor() as cur:
+        if not batch_is_allowed(cur, bid):
+            return dict(ok=False, error="webapp can only modify VEP/Datchik/Kabel batches")
+        cur.execute("SELECT PurtProduktID FROM tblMain WHERE ID = %d", bid)
+        row = cur.fetchone()
+        if not row:
+            return dict(ok=False, error="batch not found")
+        pid = int(row[0])
+        for _ in range(cnt):
+            cur.execute("INSERT INTO tblProduktItem (PurtNamber, ItemStatus, DataAdd, UNKDProductID, "
+                        "InvoiceLinkID, UserName) VALUES (%d, N'0_в плане производства', GETDATE(), %d, 0, 'webapp')",
+                        (bid, pid))
+        cur.execute("UPDATE tblMain SET PartProduktCount = PartProduktCount + %d WHERE ID = %d", (cnt, bid))
+        conn.commit()
+    return dict(ok=True, added=cnt)
+
+@app.post("/api/plandelitems")
+async def api_plandelitems(request: Request):
+    # удалить выбранные изделия из партии (привязанные к заданиям и отгруженные нельзя)
+    b = await request.json()
+    ids = _item_ids(b)
+    if not ids:
+        return dict(ok=False, error="ids required")
+    idl = ",".join(map(str, ids))
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("SELECT DISTINCT PurtNamber FROM tblProduktItem WHERE ID IN (%s)" % idl)
+        batches = [r[0] for r in cur.fetchall()]
+        for bid in batches:
+            if not batch_is_allowed(cur, bid):
+                return dict(ok=False, error=f"batch {bid} not allowed")
+        cur.execute("SELECT COUNT(*) FROM tblProduktConfigTable WHERE WHItemID IN (%s)" % idl)
+        bound = cur.fetchone()[0]
+        if bound:
+            return dict(ok=False, error=f"{bound} изделие(й) привязано к заданиям - сначала убери из комплектации")
+        cur.execute(f"SELECT COUNT(*) FROM tblProduktItem WHERE ID IN ({idl}) "
+                    f"AND ItemStatus LIKE N'{ST_SHIPPED_PREFIX}%'")
+        shipped = cur.fetchone()[0]
+        if shipped:
+            return dict(ok=False, error=f"{shipped} изделие(й) отгружено - удалять нельзя")
+        cur.execute(f"SELECT PurtNamber, COUNT(*) FROM tblProduktItem WHERE ID IN ({idl}) GROUP BY PurtNamber")
+        per = cur.fetchall()
+        cur.execute(f"DELETE FROM tblProduktItem WHERE ID IN ({idl})")
+        n = cur.rowcount
+        for pbid, pcount in per:
+            cur.execute("UPDATE tblMain SET PartProduktCount = CASE WHEN PartProduktCount >= %d "
+                        "THEN PartProduktCount - %d ELSE 0 END WHERE ID = %d", (pcount, pcount, pbid))
+        conn.commit()
+    return dict(ok=True, deleted=n)
+
 @app.post("/api/planstatus")
 async def api_planstatus(request: Request):
     b = await request.json()

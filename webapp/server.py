@@ -95,43 +95,27 @@ def api_version():
 
 @app.get("/api/update-check")
 def api_update_check(refresh: str = ""):
-    # git fetch + сравнение HEAD с origin/main (без лимитов GitHub API), кэш 5 минут;
-    # refresh=1 - игнорировать кэш (кнопка «Проверить»).
-    # Без git в системе: сверка по публичному GitHub API, обновление - ZIP-архивом.
+    # сверка РАБОТАЮЩЕЙ версии с последним коммитом на GitHub (публичный API),
+    # кэш 5 минут; refresh=1 - игнорировать кэш (кнопка «Проверить»).
+    # Обновление всегда применяется ZIP-архивом, git не требуется.
     now = time.time()
     if not refresh and _upd_cache["data"] and now - _upd_cache["ts"] < 300:
         return _upd_cache["data"]
-    if not _git_ok():
-        try:
-            marker = REPO / ".update_sha"
-            cur = marker.read_text(encoding="utf-8").strip() if marker.exists() else "unknown"
-            r = httpx.get(f"https://api.github.com/repos/{GITHUB_REPO}/commits/main",
-                          headers={"Accept": "application/vnd.github+json", "User-Agent": "webapp-fork"},
-                          timeout=15, follow_redirects=True)
-            d = r.json()
-            remote = (d.get("sha") or "")[:7]
-            info = dict(ok=True, mode="zip", current=cur, remote=remote, ahead=0, behind=0,
-                        message=((d.get("commit") or {}).get("message") or "").split("\n")[0],
-                        date=((d.get("commit") or {}).get("author") or {}).get("date", ""),
-                        update=bool(remote) and remote != cur, unpushed=False)
-        except Exception as e:
-            info = dict(ok=False, current=cur, error=str(e)[:200])
-        _upd_cache.update(ts=now, data=info)
-        return info
     cur = APP_VERSION.split("|")[0]
     try:
-        if _git("fetch", "origin").returncode != 0:
-            raise RuntimeError("git fetch failed - нет доступа к github.com")
-        cur = _git("rev-parse", "--short", "HEAD").stdout.decode().strip()
-        remote = _git("rev-parse", "--short", "origin/main").stdout.decode().strip()
-        ahead = int(_git("rev-list", "--count", "origin/main..HEAD").stdout.decode().strip() or 0)
-        behind = int(_git("rev-list", "--count", "HEAD..origin/main").stdout.decode().strip() or 0)
-        rm_log = _git("log", "-1", "--format=%s|%cd", "--date=format:%d.%m.%Y %H:%M", "origin/main")
-        rmsg, rdate = (rm_log.stdout.decode("utf-8", errors="replace").strip().split("|", 1) + [""])[:2]
-        # обновление нужно, если РАБОТАЮЩАЯ версия отличается от origin/main
-        # (репозиторий может быть уже на новой версии при старом процессе)
-        info = dict(ok=True, mode="git", current=cur, remote=remote, ahead=ahead, behind=behind,
-                    message=rmsg, date=rdate, update=(cur != remote and ahead == 0),
+        r = httpx.get(f"https://api.github.com/repos/{GITHUB_REPO}/commits/main",
+                      headers={"Accept": "application/vnd.github+json", "User-Agent": "webapp-fork"},
+                      timeout=15, follow_redirects=True)
+        d = r.json()
+        remote = (d.get("sha") or "")[:7]
+        ahead = 0
+        if _git_ok():
+            # защита каталога-разработки: незапушенные коммиты блокируют обновление
+            ahead = int(_git("rev-list", "--count", "origin/main..HEAD").stdout.decode().strip() or 0)
+        info = dict(ok=True, mode="zip", current=cur, remote=remote,
+                    message=((d.get("commit") or {}).get("message") or "").split("\n")[0],
+                    date=((d.get("commit") or {}).get("author") or {}).get("date", ""),
+                    update=bool(remote) and remote != cur and ahead == 0,
                     unpushed=ahead > 0)
     except Exception as e:
         info = dict(ok=False, current=cur, error=str(e)[:200])
@@ -181,8 +165,8 @@ def _update_via_zip():
 
 @app.post("/api/update-run")
 async def api_update_run():
-    # git fetch + reset --hard origin/main + перезапуск сервера отдельным процессом.
-    # Отказ, если есть незапушенные локальные коммиты (иначе reset их потеряет).
+    # обновление всегда ZIP-архивом с GitHub (без git и авторизации) + перезапуск сервера.
+    # Отказ, если в каталоге-разработке есть незапушенные коммиты (иначе их потеряем).
     global _upd_busy
     if _upd_busy:
         return dict(ok=False, error="update already running")
@@ -190,24 +174,14 @@ async def api_update_run():
 
     def work():
         global _upd_busy
+        sha = ""
         try:
             if _git_ok():
-                if _git("fetch", "origin").returncode != 0:
-                    raise RuntimeError("git fetch failed")
                 ahead = int(_git("rev-list", "--count", "origin/main..HEAD").stdout.decode().strip() or 0)
                 if ahead > 0:
                     raise RuntimeError(f"есть незапушенные локальные коммиты ({ahead}) - обновление отклонено")
-                remote = _git("rev-parse", "--short", "origin/main").stdout.decode().strip()
-                cur = APP_VERSION.split("|")[0]
-                if cur == remote:
-                    raise RuntimeError("обновления нет - уже последняя версия")
-                if _git("rev-parse", "--short", "HEAD").stdout.decode().strip() != remote:
-                    r = _git("reset", "--hard", "origin/main")
-                    if r.returncode != 0:
-                        raise RuntimeError(r.stderr.decode(errors="replace")[-300:] or "git reset failed")
-            else:
-                sha, n = _update_via_zip()
-                print(f"UPDATE(zip): {sha}, файлов {n}", flush=True)
+            sha, n = _update_via_zip()
+            print(f"UPDATE(zip): {sha}, файлов {n}", flush=True)
             # helper-скрипт: ждёт завершения этого процесса, затем поднимает сервер заново
             host, port = "127.0.0.1", "8088"
             for i, a in enumerate(sys.argv):
@@ -240,7 +214,7 @@ async def api_update_run():
             # при отказах флаг освобождается; при успехе процесс всё равно завершится
             _upd_busy = False
         threading.Timer(1.5, lambda: os._exit(0)).start()
-        return dict(ok=True, restarting=True, output="reset to origin/main, сервер перезапускается")
+        return dict(ok=True, restarting=True, output=f"zip-обновление применено ({sha}), сервер перезапускается")
 
     return await asyncio.to_thread(work)
 

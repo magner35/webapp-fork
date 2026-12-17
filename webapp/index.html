@@ -475,7 +475,7 @@
         <button id="upd-check" class="sec" title="Сверить версию с GitHub заново">Проверить</button>
         <button id="upd-run" title="Загрузить новую версию с GitHub, перезапустить сервер и перезагрузить страницу. Локальные правки отслеживаемых файлов будут сброшены">Обновить и перезапустить</button>
       </div>
-      <p class="hint">Обновление = git fetch + сброс ветки main к origin/main, установка зависимостей (requirements.txt) и автоперезапуск сервера. Секреты (config_local.py, токен) не трогаются.</p>
+      <p class="hint">Обновление = скачивание ZIP-архива последней версии с GitHub (репозиторий публичный, git и авторизация не нужны), копирование поверх папки приложения, установка зависимостей (requirements.txt) и автоперезапуск сервера. Токен не трогается; локальные правки файлов приложения перезаписываются версией из репозитория.</p>
     </div>
   </div>
   <div id="settings-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:100;align-items:center;justify-content:center">
@@ -648,9 +648,6 @@ async function updCheck(silent, force) {
       $("#upd-remote").textContent = `${d.remote} (${d.date || "?"}) — совпадает`;
       $("#upd-msg").textContent = "Установлена последняя версия.";
       updBadge(false);
-    }
-    if (d.mode === "zip") {
-      $("#upd-msg").textContent = ($("#upd-msg").textContent + " · git не найден: обновление скачивает ZIP-архив с GitHub, авторизация не нужна (репозиторий публичный).");
     }
   } catch (e) {
     $("#upd-remote").textContent = "недоступен: " + e;

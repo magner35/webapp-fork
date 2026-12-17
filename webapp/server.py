@@ -364,7 +364,8 @@ def get_task_data(task_id: int):
         cfg = head["ConfigID"]
         cur.execute(
             "SELECT k.ProduktNameCalc AS name, k.ProduktShifrCalc AS shifr, k.SerialNamberCalc AS ser1, "
-            "k.PIPSerN AS ser2, k.Ol AS ol, pi.Kalibr AS kalibr, pi.DataAcceptance AS dacc, k.WHItemID AS wh "
+            "k.PIPSerN AS ser2, k.Ol AS ol, pi.Kalibr AS kalibr, pi.DataAcceptance AS dacc, k.WHItemID AS wh, "
+            "k.Coment AS coment "
             "FROM qdfProduktConfigTable k LEFT JOIN tblProduktItem pi ON k.WHItemID = pi.ID "
             "WHERE k.ProduktConfigID = %d ORDER BY k.ID", cfg)
         raw = cur.fetchall()
@@ -382,7 +383,8 @@ def get_task_data(task_id: int):
             name=name, shifr=shifr, serial=ser, ol=bool((r["ol"] or "").strip()),
             vep=is_vep, ks=is_ks,
             dctl=kal.strftime("%d.%m.%Y") if isinstance(kal, (datetime, date)) and kal.year > 1900 else "",
-            acc=r["dacc"] is not None, bound=r["wh"] is not None))
+            acc=r["dacc"] is not None, bound=r["wh"] is not None,
+            coment=(r["coment"] or "").strip()))
     groups = {**gVEP, **gKS}
     return dict(
         header=dict(cfg=cfg, client=head["ClientName"] or "", coment=(head["Coment"] or "").strip(),

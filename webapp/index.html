@@ -295,7 +295,7 @@
     </table>
     <div id="t-items-wrap" style="display:none;max-height:510px;overflow-y:auto;border:1px solid var(--line);border-radius:0">
     <table id="t-items">
-      <thead><tr><th>#</th><th>Наименование</th><th>Шифр изделия</th><th>Принято</th><th>Серийный номер</th><th>Дата проливки</th><th>Проливная</th><th>Прошито</th><th>Этикетка</th></tr></thead>
+      <thead><tr><th>#</th><th>Наименование</th><th>Шифр изделия</th><th>Принято</th><th>Серийный номер</th><th>Дата проливки</th><th>Проливная</th><th>Прошито</th><th>Этикетка</th><th>Комментарий</th></tr></thead>
       <tbody></tbody>
     </table>
     </div>
@@ -1389,14 +1389,14 @@ async function loadTask(id) {
       const accChip = !it.bound
         ? `<span class="ms-chip ms-done-none">—</span>`
         : (it.acc ? `<span class="ms-chip ms-done-yes">Да</span>` : `<span class="ms-chip ms-done-no">Нет</span>`);
-      tr.innerHTML = `<td>${rowIdx++}</td><td>${esc(it.name)}</td><td>${esc(it.shifr)}${it.vep||it.ks?' <span class="badge">'+(it.vep?'ВЭП':'КС')+'</span>':''}</td><td>${accChip}</td><td>${esc(it.serial)}</td><td>${esc(it.dctl || "")}</td><td>${prlView}</td><td style="text-align:center" onclick="event.stopPropagation()">${fl}</td><td style="text-align:center" onclick="event.stopPropagation()">${lbl}</td>`;
+      tr.innerHTML = `<td>${rowIdx++}</td><td>${esc(it.name)}</td><td>${esc(it.shifr)}${it.vep||it.ks?' <span class="badge">'+(it.vep?'ВЭП':'КС')+'</span>':''}</td><td>${accChip}</td><td>${esc(it.serial)}</td><td>${esc(it.dctl || "")}</td><td>${prlView}</td><td style="text-align:center" onclick="event.stopPropagation()">${fl}</td><td style="text-align:center" onclick="event.stopPropagation()">${lbl}</td><td>${esc(it.coment || "")}</td>`;
     } else {
       const accAgg = r.bound === 0
         ? `<span class="ms-chip ms-done-none">—</span>`
         : (r.acc === r.bound
           ? `<span class="ms-chip ms-done-yes">Да</span>`
           : (r.acc === 0 ? `<span class="ms-chip ms-done-no">Нет</span>` : `<span class="ms-chip" style="background:#ea580c;color:#fff">${r.acc}/${r.bound}</span>`));
-      tr.innerHTML = `<td></td><td>${esc(r.name)}</td><td>${esc(r.shifr)}${r.vep||r.ks?' <span class="badge">'+(r.vep?'ВЭП':'КС')+'</span>':''}<span style="float:right"><b>&times;${r.cnt}</b></span></td><td>${accAgg}</td><td>без номера</td><td></td><td></td><td></td><td></td>`;
+      tr.innerHTML = `<td></td><td>${esc(r.name)}</td><td>${esc(r.shifr)}${r.vep||r.ks?' <span class="badge">'+(r.vep?'ВЭП':'КС')+'</span>':''}<span style="float:right"><b>&times;${r.cnt}</b></span></td><td>${accAgg}</td><td>без номера</td><td></td><td></td><td></td><td></td><td></td>`;
     }
     tb.appendChild(tr);
   });

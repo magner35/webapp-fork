@@ -194,7 +194,8 @@ def run_ps(script: Path, args=None, timeout=900):
             ps_parts.append("'" + a.replace("'", "''") + "'")
     cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", " ".join(ps_parts)]
     env = {**os.environ, "SQL_PASSWORD": SQL["password"]}
-    p = subprocess.run(cmd, capture_output=True, timeout=timeout, cwd=str(ROOT), env=env)
+    p = subprocess.run(cmd, capture_output=True, timeout=timeout, cwd=str(ROOT), env=env,
+                       creationflags=0x08000000)  # CREATE_NO_WINDOW
     out = (p.stdout or b"").decode("utf-8", errors="replace")
     err = (p.stderr or b"").decode("utf-8", errors="replace")
     return p.returncode, (out + (chr(10) + err if err.strip() else "")).strip()
@@ -1272,9 +1273,10 @@ def wait_usb_change():
     global _watcher_proc
     try:
         _watcher_proc = subprocess.Popen(
-            ["powershell", "-NoProfile", "-ExecutionPolicy", "-Command",
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
              WATCHER_MARKER + "; " + WATCHER_PS],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            creationflags=0x08000000)  # CREATE_NO_WINDOW - не показывать консоль наблюдателя
         _watcher_proc.wait(timeout=3600)
     except Exception:
         time.sleep(5)  # ворчер упал — подождать и перезапуститься

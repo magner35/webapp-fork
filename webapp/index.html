@@ -449,7 +449,8 @@
       </div>
       <div class="row" id="mn-fileinfo" style="display:none;margin-bottom:8px" title="Данные шапки прочитанного файла проливной: серийный номер ПИП, эталон и дата проливки"></div>
       <div class="row" style="margin-bottom:8px">
-        <label style="min-width:120px">ПИП:</label><span id="mn-serial" style="font-weight:700"></span>
+        <label for="mn-serial-in" style="min-width:120px">ПИП (серийный №):</label>
+        <input type="text" id="mn-serial-in" style="width:130px" title="Серийный номер ПИП для прошивки: по умолчанию берётся из выбранного в задании ПИП, при чтении файла проливной подставляется номер из файла (если он там указан), можно вписать любой произвольный">
         <label style="min-width:60px;margin-left:18px">Версия:</label><span id="mn-ver" style="font-weight:700"></span>
       </div>
       <div class="row" style="margin-bottom:8px">
@@ -2084,6 +2085,9 @@ function mnFillFromLoaded() {
 }
 
 function mnApplyParsed(p, srcLabel) {
+  // серийный номер из файла: только если поле похоже на номер ПИП (число)
+  const fp = String(p.pip != null ? p.pip : "").trim();
+  if (/^\d{4,}$/.test(fp)) $("#mn-serial-in").value = fp;
   $("#mn-qlm").value = (p.q_lm != null && p.q_lm !== "") ? p.q_lm : "";
   $("#mn-qm3").value = (p.q_m3h != null && p.q_m3h !== "") ? p.q_m3h : "";
   const n = npointsFor($("#pg-ver").value || "061");
@@ -2127,9 +2131,8 @@ $("#mn-file").onchange = async () => {
 };
 
 $("#pg-manual").onclick = () => {
-  if (!selectedPipSerial) { setStatus("Выбери ПИП в таблице комплектации", "status-err"); return; }
   mnBuildGrid();
-  $("#mn-serial").textContent = selectedPipSerial;
+  $("#mn-serial-in").value = selectedPipSerial || "";
   $("#mn-ver").textContent = $("#pg-ver").value || "061";
   mnFillFromLoaded();
   $("#manual-modal").style.display = "flex";
@@ -2147,8 +2150,8 @@ $("#pg-ver").addEventListener("change", () => {
   }
 });
 $("#mn-flash").onclick = () => {
-  const serial = selectedPipSerial;
-  if (!serial) { setStatus("Выбери ПИП в таблице комплектации", "status-err"); return; }
+  const serial = $("#mn-serial-in").value.trim();
+  if (!serial) { setStatus("Укажи серийный номер ПИП", "status-err"); return; }
   const ver = $("#pg-ver").value || "061";
   const isLm = $("#pg-lm").checked;
   const qlm = parseFloat($("#mn-qlm").value);

@@ -456,8 +456,8 @@
       <div class="row" style="margin-bottom:8px">
         <label for="mn-qlm" style="min-width:220px">Максимальный расход, л/мин:</label>
         <input type="number" id="mn-qlm" step="any" min="0" style="width:110px" title="Максимальный расход в литрах в минуту: пишется в переменную «МаксРасход-лмин» и служит порогом 20 мА при прошивке в литрах">
-        <label for="mn-qm3" style="min-width:150px;margin-left:18px">Расход 20 мА, м³/ч:</label>
-        <input type="number" id="mn-qm3" step="any" min="0" style="width:110px" title="Расход в кубометрах в час, соответствующий току 20 мА: служит порогом 20 мА при прошивке в кубометрах в час">
+        <label for="mn-qm3" id="mn-qm3-l" style="min-width:150px;margin-left:18px">Расход 20 мА, м³/ч:</label>
+        <input type="number" id="mn-qm3" step="any" min="0" style="width:110px" title="Расход в кубометрах в час, соответствующий току 20 мА: служит порогом 20 мА при прошивке в кубометрах в час. Скрыто при включённом чекбоксе «л/мин» — тогда порог 20 мА = максимальный расход">
       </div>
       <div id="mn-grid" style="margin:10px 0"></div>
       <p class="hint">Строка с пустыми полями пропускается (точка не прошивается). Импульсы — целое число, коэффициент — дробное число. Для версии 065 нужно заполнить все 6 точек.</p>
@@ -2153,6 +2153,18 @@ $("#manual-modal").addEventListener("click", (e) => {
 });
 $("#mn-fill").onclick = () => mnFillFromLoaded();
 $("#mn-clear").onclick = () => { $("#mn-qlm").value = ""; $("#mn-qm3").value = ""; mnBuildGrid(); };
+// чекбокс «л/мин» действует в диалоге: включён - порог 20 мА = максимальный расход,
+// поле «Расход 20 мА, м³/ч» скрывается; выключен - оно обязательно
+function mnSyncUnits() {
+  const lm = $("#pg-lm").checked;
+  $("#mn-qm3").style.display = lm ? "none" : "";
+  $("#mn-qm3-l").style.display = lm ? "none" : "";
+  $("#mn-qlm").title = lm
+    ? "Максимальный расход в литрах в минуту: пишется в «МаксРасход-лмин» и служит порогом 20 мА (чекбокс «л/мин» включён)"
+    : "Максимальный расход в литрах в минуту: пишется в «МаксРасход-лмин»";
+}
+$("#pg-lm").addEventListener("change", mnSyncUnits);
+mnSyncUnits();
 $("#pg-ver").addEventListener("change", () => {
   if ($("#manual-modal").style.display === "flex") {
     mnBuildGrid();
@@ -2167,9 +2179,10 @@ $("#mn-flash").onclick = () => {
   const qlm = parseFloat($("#mn-qlm").value);
   const qm3 = parseFloat($("#mn-qm3").value);
   if (!(qlm > 0)) { setStatus("Укажи максимальный расход (л/мин)", "status-err"); return; }
-  if (!(qm3 > 0)) { setStatus("Укажи расход 20 мА (м³/ч)", "status-err"); return; }
+  if (!isLm && !(qm3 > 0)) { setStatus("Укажи расход 20 мА (м³/ч) — или включи чекбокс «л/мин»", "status-err"); return; }
   const n = npointsFor(ver);
-  const proliv = { found: true, manual: true, path: $("#mn-path").value.trim() || "ручной ввод", q_lm: qlm, q_m3h: qm3 };
+  const proliv = { found: true, manual: true, path: $("#mn-path").value.trim() || "ручной ввод", q_lm: qlm };
+  if (qm3 > 0) proliv.q_m3h = qm3;
   let filled = 0;
   for (let i = 1; i <= n; i++) {
     const ks = $("#mn-k" + i).value.trim(), fs = $("#mn-f" + i).value.trim();

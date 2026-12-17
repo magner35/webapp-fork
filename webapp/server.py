@@ -1004,12 +1004,14 @@ def _parse_proliv_sheet(sh):
         out[key] = v
     return out
 
-def _serial_from_proliv(path_or_name, pip_val):
-    """Серийник ПИП: ячейка ПИП (если число), затем имя файла (_N_16570_ или
-    отдельное число 5-7 цифр - номер прибора в имени проливки)."""
-    pv = str(pip_val or "").strip()
-    if pv.isdigit():
-        return pv
+def _serial_from_proliv(cells, path_or_name):
+    """Серийник ПИП: ячейка «номер» (D3), затем ПИП (B3, если число),
+    затем имя файла (_N_16570_ или отдельное число 5-7 цифр)."""
+    import re as _re
+    for key in ("num", "pip"):
+        m = _re.search(r"(\d{4,8})", str(cells.get(key) or ""))
+        if m:
+            return m.group(1)
     base = os.path.basename(path_or_name)
     m = re.search(r"_N[_ ](\d{3,8})(?=\D|$)", base)
     if m:
@@ -1031,7 +1033,7 @@ def api_proliv_file(path: str = ""):
         sh = xlrd.open_workbook(p).sheet_by_index(0)
         cells = _parse_proliv_sheet(sh)
         return dict(ok=True, found=True, path=p,
-                    serial=_serial_from_proliv(p, cells.get("pip")), **cells)
+                    serial=_serial_from_proliv(cells, p), **cells)
     except Exception as e:
         return dict(ok=False, error=f"не удалось разобрать файл: {e}")
 
@@ -1047,7 +1049,7 @@ async def api_proliv_file_upload(request: Request, name: str = ""):
         sh = xlrd.open_workbook(file_contents=data).sheet_by_index(0)
         cells = _parse_proliv_sheet(sh)
         return dict(ok=True, found=True, path=name or "(выбранный файл)",
-                    serial=_serial_from_proliv(name, cells.get("pip")), **cells)
+                    serial=_serial_from_proliv(cells, name), **cells)
     except Exception as e:
         return dict(ok=False, error=f"не удалось разобрать файл: {e}")
 

@@ -52,15 +52,21 @@ echo [OK] ZK_HOME=%ZK_HOME%
 
 rem --- 6. Запуск сервера ---
 cd /d "%~dp0webapp"
-rem --- проверка занятости порта ---
-netstat -ano | findstr /C:":8088 " | findstr "LISTENING" >nul 2>nul
-if not errorlevel 1 (
-    echo [ВНИМАНИЕ] Порт 8088 уже занят - скорее всего, сервер уже запущен в другом окне.
-    set /p "GO=Запустить второй экземпляр всё равно? (y/n): "
-    if /i not "%GO%"=="y" goto :end
+
+rem --- освобождение порта 8088: завершить старый сервер автоматически ---
+set FOUND=0
+for /f "tokens=5" %%p in ('netstat -ano ^| findstr /C:":8088 " ^| findstr "LISTENING"') do (
+    set /a FOUND+=1
+    echo [OK] Порт 8088 занят процессом PID %%p - завершаю его и запускаю сервер заново...
+    taskkill /F /T /PID %%p >nul 2>nul
+)
+if %FOUND% GTR 0 (
+    rem пауза, чтобы сокет успел освободиться
+    ping -n 2 127.0.0.1 >nul
 )
 echo.
 echo === Сервер: http://127.0.0.1:8088  (остановка: Ctrl+C) ===
+echo Браузер откроется автоматически через несколько секунд...
 start "" /min powershell -NoProfile -Command "Start-Sleep 4; Start-Process 'http://127.0.0.1:8088/'"
 echo.
 python -m uvicorn server:app --host 127.0.0.1 --port 8088

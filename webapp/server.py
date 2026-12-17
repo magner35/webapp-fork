@@ -1004,22 +1004,11 @@ def _parse_proliv_sheet(sh):
         out[key] = v
     return out
 
-def _serial_from_proliv(cells, path_or_name):
-    """Серийник ПИП: ячейка «номер» (D3), затем ПИП (B3, если число),
-    затем имя файла (_N_16570_ или отдельное число 5-7 цифр)."""
+def _serial_from_proliv(cells):
+    """Серийник ПИП - всегда из ячейки «номер» (D3) файла проливной."""
     import re as _re
-    for key in ("num", "pip"):
-        m = _re.search(r"(\d{4,8})", str(cells.get(key) or ""))
-        if m:
-            return m.group(1)
-    base = os.path.basename(path_or_name)
-    m = re.search(r"_N[_ ](\d{3,8})(?=\D|$)", base)
-    if m:
-        return m.group(1)
-    m = re.search(r"(?<![\d._])(\d{5,7})(?![\d._])", base)
-    if m:
-        return m.group(1)
-    return ""
+    m = _re.search(r"(\d{4,8})", str(cells.get("num") or ""))
+    return m.group(1) if m else ""
 
 @app.get("/api/proliv-file")
 def api_proliv_file(path: str = ""):
@@ -1033,14 +1022,13 @@ def api_proliv_file(path: str = ""):
         sh = xlrd.open_workbook(p).sheet_by_index(0)
         cells = _parse_proliv_sheet(sh)
         return dict(ok=True, found=True, path=p,
-                    serial=_serial_from_proliv(cells, p), **cells)
+                    serial=_serial_from_proliv(cells), **cells)
     except Exception as e:
         return dict(ok=False, error=f"не удалось разобрать файл: {e}")
 
 @app.post("/api/proliv-file")
 async def api_proliv_file_upload(request: Request, name: str = ""):
-    # проливной файл, выбранный в браузере: сырые байты -> xlrd из памяти;
-    # name - имя файла (для извлечения серийника из имени)
+    # проливной файл, выбранный в браузере: сырые байты -> xlrd из памяти
     data = await request.body()
     if not data:
         return dict(ok=False, error="пустой файл")
@@ -1049,7 +1037,7 @@ async def api_proliv_file_upload(request: Request, name: str = ""):
         sh = xlrd.open_workbook(file_contents=data).sheet_by_index(0)
         cells = _parse_proliv_sheet(sh)
         return dict(ok=True, found=True, path=name or "(выбранный файл)",
-                    serial=_serial_from_proliv(cells, name), **cells)
+                    serial=_serial_from_proliv(cells), **cells)
     except Exception as e:
         return dict(ok=False, error=f"не удалось разобрать файл: {e}")
 

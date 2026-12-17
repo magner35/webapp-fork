@@ -128,8 +128,10 @@ def api_update_check(refresh: str = ""):
         behind = int(_git("rev-list", "--count", "HEAD..origin/main").stdout.decode().strip() or 0)
         rm_log = _git("log", "-1", "--format=%s|%cd", "--date=format:%d.%m.%Y %H:%M", "origin/main")
         rmsg, rdate = (rm_log.stdout.decode("utf-8", errors="replace").strip().split("|", 1) + [""])[:2]
+        # обновление нужно, если РАБОТАЮЩАЯ версия отличается от origin/main
+        # (репозиторий может быть уже на новой версии при старом процессе)
         info = dict(ok=True, mode="git", current=cur, remote=remote, ahead=ahead, behind=behind,
-                    message=rmsg, date=rdate, update=behind > 0 and ahead == 0,
+                    message=rmsg, date=rdate, update=(cur != remote and ahead == 0),
                     unpushed=ahead > 0)
     except Exception as e:
         info = dict(ok=False, current=cur, error=str(e)[:200])
@@ -193,14 +195,16 @@ async def api_update_run():
                 if _git("fetch", "origin").returncode != 0:
                     raise RuntimeError("git fetch failed")
                 ahead = int(_git("rev-list", "--count", "origin/main..HEAD").stdout.decode().strip() or 0)
-                behind = int(_git("rev-list", "--count", "HEAD..origin/main").stdout.decode().strip() or 0)
                 if ahead > 0:
                     raise RuntimeError(f"есть незапушенные локальные коммиты ({ahead}) - обновление отклонено")
-                if behind == 0:
+                remote = _git("rev-parse", "--short", "origin/main").stdout.decode().strip()
+                cur = APP_VERSION.split("|")[0]
+                if cur == remote:
                     raise RuntimeError("обновления нет - уже последняя версия")
-                r = _git("reset", "--hard", "origin/main")
-                if r.returncode != 0:
-                    raise RuntimeError(r.stderr.decode(errors="replace")[-300:] or "git reset failed")
+                if _git("rev-parse", "--short", "HEAD").stdout.decode().strip() != remote:
+                    r = _git("reset", "--hard", "origin/main")
+                    if r.returncode != 0:
+                        raise RuntimeError(r.stderr.decode(errors="replace")[-300:] or "git reset failed")
             else:
                 sha, n = _update_via_zip()
                 print(f"UPDATE(zip): {sha}, файлов {n}", flush=True)

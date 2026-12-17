@@ -134,8 +134,11 @@ def _update_via_zip():
     sha = (r.json().get("sha") or "")[:7]
     if not sha:
         raise RuntimeError("GitHub API не вернул sha последнего коммита")
-    marker = REPO / ".update_sha"
-    cur = marker.read_text(encoding="utf-8").strip() if marker.exists() else "unknown"
+    # «уже последняя версия» - по РАБОТАЮЩЕЙ версии (как в update-check), не по маркеру
+    cur = APP_VERSION.split("|")[0]
+    if cur == "unknown":
+        marker = REPO / ".update_sha"
+        cur = marker.read_text(encoding="utf-8").strip() if marker.exists() else "unknown"
     if sha == cur:
         raise RuntimeError("обновления нет - уже последняя версия")
     zr = httpx.get(f"https://api.github.com/repos/{GITHUB_REPO}/zipball/main",

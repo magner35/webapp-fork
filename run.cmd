@@ -28,10 +28,10 @@ echo [OK] Библиотеки Python на месте
 rem --- 3. Секреты SQL ---
 if not exist "%~dp0webapp\config_local.py" (
     echo [ОШИБКА] Нет файла webapp\config_local.py - там пароль SQL и настройки.
-    echo    Этот файл не хранится в git ^(секрет^). Скопируй шаблон и заполни:
-    echo       copy webapp\config_local.example.py webapp\config_local.py
-    echo       затем впиши в него пароль SQL ^(смотри у коллег или в Учет клиентов^).
-    echo    После заполнения запусти этот файл снова.
+    echo    Файл хранится в git. Восстанови его:
+    echo       git checkout -- webapp/config_local.py
+    echo    ^(или скопируй из шаблона webapp\config_local.example.py и заполни^).
+    echo    После этого запусти этот файл снова.
     goto :fail
 )
 echo [OK] config_local.py на месте

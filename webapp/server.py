@@ -428,7 +428,7 @@ def api_plan_items(batch_id: int):
             "SELECT i.ID AS id, ISNULL(NULLIF(p.ProduktShifr,''), m.ProduktShifrCalc) AS shifr, "
             "ISNULL(k.ProduktConfigID,'') AS inv, ISNULL(i.ItemStatus,'') AS status, "
             "ISNULL(NULLIF(p.Produkt,''), m.ProduktNameCalc) AS name, i.DeliveryDate AS ship, "
-            "i.ReportingPeriod AS period, i.DataAcceptance AS acc, "
+            "i.ReportingPeriod AS period, i.DataAcceptance AS acc, i.DateControl AS dtest, "
             "(SELECT MAX(h.UpdateTime) FROM tblUpdatesHistory h "
             " JOIN tblConfigEquipment ce ON ce.ID = h.KeyFieldID "
             " JOIN tblProduktConfigTable pct2 ON pct2.ProduktConfigID = ce.ConfigID "
@@ -443,7 +443,7 @@ def api_plan_items(batch_id: int):
     return dict(ok=True, items=[dict(
         id=r["id"], shifr=r["shifr"] or "", inv=str(r["inv"] or ""), status=r["status"],
         name=r["name"] or "", ship=jdate(r["ship"]), period=jdate(r["period"]),
-        acc=jdate(r["acc"]), fact=jdate(r["fact"])) for r in raw])
+        acc=jdate(r["acc"]), dtest=jdate(r["dtest"]), fact=jdate(r["fact"])) for r in raw])
 
 @app.get("/api/planshifrs")
 def api_planshifrs(withoch: str = ""):
@@ -701,6 +701,29 @@ async def api_plandelitems(request: Request):
                         "THEN PartProduktCount - %d ELSE 0 END WHERE ID = %d", (pcount, pcount, pbid))
         conn.commit()
     return dict(ok=True, deleted=n)
+
+@app.post("/api/planotk")
+async def api_planotk(request: Request):
+    # ОТК для выбранных изделий: DateControl = сегодня; cancel=1 - очистить дату испытаний
+    b = await request.json()
+    ids = _item_ids(b)
+    if not ids:
+        return dict(ok=False, error="ids required")
+    idl = ",".join(map(str, ids))
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("SELECT DISTINCT PurtNamber FROM tblProduktItem WHERE ID IN (%s)" % idl)
+        for (bid,) in cur.fetchall():
+            if not batch_is_allowed(cur, bid):
+                return dict(ok=False, error=f"batch {bid} not allowed")
+        if b.get("cancel") is True:
+            cur.execute(f"UPDATE tblProduktItem SET DateControl = NULL, UserName = 'webapp' "
+                        f"WHERE ID IN ({idl}) AND DateControl IS NOT NULL")
+        else:
+            cur.execute(f"UPDATE tblProduktItem SET DateControl = GETDATE(), UserName = 'webapp' "
+                        f"WHERE ID IN ({idl}) AND DateControl IS NULL")
+        n = cur.rowcount
+        conn.commit()
+    return dict(ok=True, items=n, skipped=len(ids) - n)
 
 @app.post("/api/planstatus")
 async def api_planstatus(request: Request):

@@ -399,9 +399,13 @@
       </div>
       <div id="plan-items-wrap" style="max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:0">
         <table id="plan-items">
-          <thead><tr><th style="width:26px"><input type="checkbox" id="pi-selall" title="Отметить все изделия партии / снять отметки"></th><th>ID</th><th>Шифр изделия</th><th>Номер счёта (авто)</th><th>Статус</th><th>Наименование</th><th>Отчётный период</th><th>Дата приёмки</th><th>Дата отгрузки</th><th>Факт. отгрузка</th></tr></thead>
+          <thead><tr><th style="width:26px"><input type="checkbox" id="pi-selall" title="Отметить все изделия партии / снять отметки"></th><th>ID</th><th>Шифр изделия</th><th>Номер счёта (авто)</th><th>Статус</th><th>Наименование</th><th>Отчётный период</th><th>Дата испытаний</th><th>Дата приёмки</th><th>Дата отгрузки</th><th>Факт. отгрузка</th></tr></thead>
           <tbody></tbody>
         </table>
+      </div>
+      <div class="row" style="margin-top:8px;flex-wrap:wrap">
+        <button id="pi-otk" class="sec" title="Отметить, что отмеченные изделия прошли ОТК: в поле «Дата испытаний» запишется сегодняшняя дата. Уже прошедшие ОТК пропускаются">Прошёл ОТК</button>
+        <button id="pi-otk-cancel" class="sec" title="Отменить ОТК у отмеченных изделий: очистить дату испытаний">Отмена ОТК</button>
       </div>
     </div>
     <div class="card" id="plan-stats-card">
@@ -840,7 +844,7 @@ function makePlanView(P, title) {
       if (!d.ok) throw new Error(d.error || "ошибка SQL");
       d.items.forEach(it => {
         const tr = document.createElement("tr");
-        tr.innerHTML = `<td><input type="checkbox" class="pi-cb" data-id="${it.id}" title="Отметить изделие для операций «Принять», «Отменить приёмку», «Удалить»"></td><td>${it.id}</td><td>${esc(it.shifr || "—")}</td><td>${esc(it.inv || "—")}</td><td>${esc(it.status || "—")}</td><td>${esc(it.name || "—")}</td><td>${esc(it.period || "—")}</td><td>${esc(it.acc || "—")}</td><td>${esc(it.ship || "—")}</td><td>${esc(it.fact || "—")}</td>`;
+        tr.innerHTML = `<td><input type="checkbox" class="pi-cb" data-id="${it.id}" title="Отметить изделие для операций «Принять», «Отменить приёмку», «Прошёл ОТК», «Удалить»"></td><td>${it.id}</td><td>${esc(it.shifr || "—")}</td><td>${esc(it.inv || "—")}</td><td>${esc(it.status || "—")}</td><td>${esc(it.name || "—")}</td><td>${esc(it.period || "—")}</td><td>${esc(it.dtest || "—")}</td><td>${esc(it.acc || "—")}</td><td>${esc(it.ship || "—")}</td><td>${esc(it.fact || "—")}</td>`;
         tb.appendChild(tr);
       });
       setStatus(`Партия ${batch.id}: ${d.items.length} поз.`, "status-ok");
@@ -918,6 +922,34 @@ function makePlanView(P, title) {
     } catch (e) {
       appendLog("Удаление не выполнено: " + e.message, false);
       setStatus("Ошибка удаления изделий", "status-err");
+    }
+  });
+  el("pi-otk").onclick = () => withBusy(el("pi-otk"), async () => {
+    const ids = piCheckIds(); if (!ids) return;
+    if (!confirm(`Отметить, что отмеченные изделия (${ids.length} шт.) прошли ОТК?\nВ «Дата испытаний» запишется сегодняшняя дата.`)) return;
+    try {
+      const d = await call("/api/planotk", { ids });
+      if (!d.ok) throw new Error(d.error || "ошибка");
+      appendLog(`[${title}] Партия ${sel.id}: ОТК пройден у ${d.items} изд.${d.skipped ? `, пропущено (уже были с датой испытаний): ${d.skipped}` : ""}`, true);
+      setStatus(`ОТК пройден (${d.items} изд.)`, "status-ok");
+      await loadItems(sel);
+    } catch (e) {
+      appendLog("ОТК не отмечен: " + e.message, false);
+      setStatus("Ошибка отметки ОТК", "status-err");
+    }
+  });
+  el("pi-otk-cancel").onclick = () => withBusy(el("pi-otk-cancel"), async () => {
+    const ids = piCheckIds(); if (!ids) return;
+    if (!confirm(`Отменить ОТК у отмеченных изделий (${ids.length} шт.)?\nДата испытаний будет очищена.`)) return;
+    try {
+      const d = await call("/api/planotk", { ids, cancel: true });
+      if (!d.ok) throw new Error(d.error || "ошибка");
+      appendLog(`[${title}] Партия ${sel.id}: ОТК отменён у ${d.items} изд.${d.skipped ? `, пропущено (без даты испытаний): ${d.skipped}` : ""}`, true);
+      setStatus(`ОТК отменён (${d.items} изд.)`, "status-ok");
+      await loadItems(sel);
+    } catch (e) {
+      appendLog("Отмена ОТК не выполнена: " + e.message, false);
+      setStatus("Ошибка отмены ОТК", "status-err");
     }
   });
   async function accept(finish, date) {

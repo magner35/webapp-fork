@@ -76,10 +76,11 @@ def api_version():
     return dict(ok=True, version=APP_VERSION)
 
 @app.get("/api/update-check")
-def api_update_check():
-    # git fetch + сравнение HEAD с origin/main (без лимитов GitHub API), кэш 5 минут
+def api_update_check(refresh: str = ""):
+    # git fetch + сравнение HEAD с origin/main (без лимитов GitHub API), кэш 5 минут;
+    # refresh=1 - игнорировать кэш (кнопка «Проверить»)
     now = time.time()
-    if _upd_cache["data"] and now - _upd_cache["ts"] < 300:
+    if not refresh and _upd_cache["data"] and now - _upd_cache["ts"] < 300:
         return _upd_cache["data"]
     cur = APP_VERSION.split("|")[0]
     try:

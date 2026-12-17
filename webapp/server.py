@@ -23,6 +23,7 @@ from fastapi import FastAPI, Query, Request, Response
 from fastapi.responses import FileResponse, PlainTextResponse
 
 ROOT = Path(__file__).parent.absolute()
+CREATE_NO_WINDOW = 0x08000000  # запуск дочерних процессов без консольного окна
 ZK = Path(os.environ.get("ZK_HOME", r"C:\Users\user\.zcode"))
 SCRIPTS = ZK / "skills" / "moysklad-production" / "scripts"
 OWEN = ZK / "skills" / "owen-logic"
@@ -58,7 +59,8 @@ GITHUB_REPO = "magner35/webapp-fork"
 def _git_version():
     try:
         p = subprocess.run(["git", "-C", str(REPO), "log", "-1", "--format=%h|%cd",
-                            "--date=format:%d.%m.%Y %H:%M"], capture_output=True, timeout=10)
+                            "--date=format:%d.%m.%Y %H:%M"], capture_output=True, timeout=10,
+                           creationflags=CREATE_NO_WINDOW)
         s = p.stdout.decode("utf-8", errors="replace").strip()
         if s:
             return s
@@ -80,14 +82,16 @@ def _git_ok():
     global _git_ok_cache
     if _git_ok_cache is None:
         try:
-            subprocess.run(["git", "--version"], capture_output=True, timeout=10)
+            subprocess.run(["git", "--version"], capture_output=True, timeout=10,
+                           creationflags=CREATE_NO_WINDOW)
             _git_ok_cache = True
         except Exception:
             _git_ok_cache = False
     return _git_ok_cache
 
 def _git(*args, timeout=120):
-    return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, timeout=timeout)
+    return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, timeout=timeout,
+                          creationflags=CREATE_NO_WINDOW)
 
 @app.get("/api/version")
 def api_version():
@@ -937,7 +941,8 @@ def api_prolivpdf(serial: str, rev: str = ""):
         return dict(ok=False, error="proliv not found")
     if not pdf.exists():
         subprocess.run([SOFFICE, "--headless", "--convert-to", "pdf", "--outdir",
-                        str(ROOT / "proliv_data"), src], capture_output=True, timeout=120)
+                        str(ROOT / "proliv_data"), src], capture_output=True, timeout=120,
+                       creationflags=CREATE_NO_WINDOW)
         made = ROOT / "proliv_data" / (Path(src).stem + ".pdf")
         if made.exists():
             made.replace(pdf)
@@ -1077,7 +1082,8 @@ async def api_flash_ske(request: Request):
         volt = "24V"  # форс: патч 24V без подключённого прибора
     elif port:
         p = subprocess.run(["python", str(OWEN / "identify_pr200.py"), port, "--json"],
-                           capture_output=True, timeout=30, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+                           capture_output=True, timeout=30, env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+                           creationflags=CREATE_NO_WINDOW)
         try:
             ident = json.loads(p.stdout.decode("utf-8", errors="replace"))
             volt = {"PR200DCA": "24V", "PR200ACA": "220V"}.get(ident.get("model", ""), "220V")
@@ -1128,7 +1134,8 @@ async def api_flash_ske(request: Request):
     varfile = out_dir / "vars.txt"
     varfile.write_text("\n".join(lines), encoding="utf-8")
     p = subprocess.run(["python", str(ROOT / "flash_ske.py"), str(src), str(out_exe), str(varfile)],
-                       capture_output=True, timeout=60, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+                       capture_output=True, timeout=60, env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+                       creationflags=CREATE_NO_WINDOW)
     patch_out = p.stdout.decode("utf-8", errors="replace") + p.stderr.decode("utf-8", errors="replace")
     if p.returncode != 0 or not out_exe.exists():
         return dict(ok=False, error="patch failed", output=patch_out.strip())
@@ -1137,7 +1144,8 @@ async def api_flash_ske(request: Request):
     if volt == "24V":
         conv = out_dir / ("conv_" + out_exe.name)
         p2 = subprocess.run(["python", str(OWEN / "convert_supply.py"), str(out_exe), str(conv), "24V"],
-                            capture_output=True, timeout=60, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+                            capture_output=True, timeout=60, env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+                            creationflags=CREATE_NO_WINDOW)
         if p2.returncode == 0 and conv.exists():
             out_exe.unlink()
             conv.replace(out_exe)
@@ -1149,7 +1157,8 @@ async def api_flash_ske(request: Request):
         fw24 = out_dir / "fw24.bin"
         # fw220 из out_exe (уже конвертирован и переименован), fw24 из нативного 24V-мастера
         subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                        "-File", str(dumpfw), "-ExePath", str(out_exe), "-OutPath", str(fw220)], timeout=60)
+                        "-File", str(dumpfw), "-ExePath", str(out_exe), "-OutPath", str(fw220)], timeout=60,
+                       creationflags=CREATE_NO_WINDOW)
         # донор FirmwareStream: нативный 24V-мастер той же версии, иначе любой 24V
         # (прошивка прибора ПР200-24 не зависит от версии проекта)
         native24 = OWEN / "ske01" / f"V2.02.{version}_24V_replicator.exe"
@@ -1159,7 +1168,8 @@ async def api_flash_ske(request: Request):
                 return dict(ok=False, error="no 24V master in ske01 for FW transplant")
             native24 = candidates[0]
         subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                        "-File", str(dumpfw), "-ExePath", str(native24), "-OutPath", str(fw24)], timeout=60)
+                        "-File", str(dumpfw), "-ExePath", str(native24), "-OutPath", str(fw24)], timeout=60,
+                       creationflags=CREATE_NO_WINDOW)
         if not fw220.exists() or not fw24.exists() or fw220.stat().st_size != fw24.stat().st_size:
             return dict(ok=False, error="FW transplant skipped: size mismatch or dump failed")
         exe_bytes = bytearray(out_exe.read_bytes())
@@ -1182,7 +1192,8 @@ async def api_flash_ske(request: Request):
         flash_state["file"] = outf
         with outf.open("a", encoding="utf-8") as f:
             subprocess.run([str(out_exe), f"-PORTNAME:{port}", "-ADDRESS:16", "-silent"],
-                           stdout=f, stderr=subprocess.STDOUT, timeout=600)
+                           stdout=f, stderr=subprocess.STDOUT, timeout=600,
+                           creationflags=CREATE_NO_WINDOW)
         flash_state["busy"] = False
 
     threading.Thread(target=worker, daemon=True).start()
@@ -1377,7 +1388,7 @@ def kill_orphan_watchers():
          "Get-CimInstance Win32_Process -Filter \"Name='powershell.exe'\" | "
          "Where-Object { $_.CommandLine -like '*" + WATCHER_MARKER + "*' } | "
          "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"],
-        capture_output=True, timeout=30)
+        capture_output=True, timeout=30, creationflags=CREATE_NO_WINDOW)
 
 def wait_usb_change():
     """Блокируется до первого изменения дерева устройств (любое USB и т.п.)."""

@@ -64,20 +64,28 @@ if %FOUND% GTR 0 (
     rem пауза, чтобы сокет успел освободиться
     ping -n 2 127.0.0.1 >nul
 )
-echo.
-echo === Сервер: http://127.0.0.1:8088  (остановка: Ctrl+C) ===
-echo Браузер откроется автоматически через несколько секунд...
-start "" /min powershell -NoProfile -Command "Start-Sleep 4; Start-Process 'http://127.0.0.1:8088/'"
-echo.
-python -m uvicorn server:app --host 127.0.0.1 --port 8088
+echo Запуск сервера в фоне - без окна...
+wscript //nologo "%~dp0webapp\server_bg.vbs"
 
-echo.
-echo === Сервер остановлен, код %errorlevel% ===
-echo Частые причины:
-echo  - Address already in use  : сервер уже запущен в другом окне,
-echo                              просто открой http://127.0.0.1:8088
-echo  - ModuleNotFoundError     : доустанови библиотеки (install-python.bat)
-echo  - Нет config_local.py     : см. п.3 проверки выше
+echo Ожидание старта сервера...
+ping -n 9 127.0.0.1 >nul
+set UP=0
+netstat -ano | findstr /C:":8088 " | findstr "LISTENING" >nul 2>nul
+if not errorlevel 1 set UP=1
+
+if "%UP%"=="1" (
+    echo [OK] Сервер работает в фоне: http://127.0.0.1:8088
+    echo Лог сервера: %TEMP%\webapp_fork.log
+    echo Остановить: stop.cmd.  Обновление: кнопка "Обновить" в интерфейсе
+    start "" "http://127.0.0.1:8088/"
+    ping -n 6 127.0.0.1 >nul
+) else (
+    echo [ОШИБКА] Сервер не поднялся за 8 секунд. Последние строки лога:
+    echo ------------------------------------------------------------
+    powershell -NoProfile -Command "Get-Content \"$env:TEMP\webapp_fork.log\" -Tail 15"
+    echo ------------------------------------------------------------
+    pause
+)
 goto :end
 
 :fail
@@ -85,4 +93,4 @@ echo.
 pause
 
 :end
-rem окно остаётся открытым, пока работает сервер - здесь видны все ошибки
+rem окно закрывается само; сервер продолжает работать в фоне

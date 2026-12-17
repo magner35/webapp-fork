@@ -13,6 +13,8 @@ import base64
 import json
 import re
 import subprocess
+
+CREATE_NO_WINDOW = 0x08000000  # дочерние процессы без консольного окна (сервер работает в фоне)
 import sys
 import uuid
 from datetime import datetime
@@ -176,7 +178,8 @@ def _ol_add_leaf(path: Path, work: Path, ordered: list, out: Out):
         local = work / path.name
         local.write_bytes(path.read_bytes())
         subprocess.run([SOFFICE, "--headless", "--convert-to", "pdf", "--outdir",
-                        str(work), str(local)], capture_output=True, timeout=300)
+                        str(work), str(local)], capture_output=True, timeout=300,
+                       creationflags=CREATE_NO_WINDOW)
         pdf = local.with_suffix(".pdf")
         if pdf.exists():
             ordered.append(str(pdf))
@@ -205,7 +208,7 @@ def build_ol(task_id, cfg, cur, out):
             exdir = work / f"ex_{uuid.uuid4().hex}"
             exdir.mkdir(exist_ok=True)
             subprocess.run([SEVENZIP, "x", "-y", f"-o{exdir}", str(p)],
-                           capture_output=True, timeout=300)
+                           capture_output=True, timeout=300, creationflags=CREATE_NO_WINDOW)
             for inner in sorted(exdir.rglob("*")):
                 if inner.is_file():
                     if inner.suffix.lower() in ARC_EXT:
@@ -221,7 +224,8 @@ def build_ol(task_id, cfg, cur, out):
     out.w(f"OL: building single pdf from {len(ordered)} part(s)")
     env = {**__import__("os").environ, "PYTHONIOENCODING": "utf-8"}
     p = subprocess.run([sys.executable, str(BUILD_PDF), str(pdf), *ordered],
-                       capture_output=True, timeout=600, env=env)
+                       capture_output=True, timeout=600, env=env,
+                       creationflags=CREATE_NO_WINDOW)
     for line in (p.stdout or b"").decode("utf-8", errors="replace").splitlines():
         if line.strip():
             out.w("  " + line.strip())

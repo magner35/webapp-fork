@@ -594,6 +594,20 @@ def create_production_order(batch_id):
         if not plan:
             out.w(f"ERROR: no processing plan for shifr {shifr} (tried '(Weipu)' suffix)")
             return 1, out.text
+        # статус нового заказа: "Планируется" (если такой статус заведён в МойСкладе)
+        state_meta = None
+        try:
+            mstates = cli.get(f"{API}/entity/processingorder/metadata").json().get("states", [])
+            for st in mstates:
+                nm = (st.get("name") or "").strip().lower()
+                if nm == "планируется" or nm.startswith("планир"):
+                    state_meta = {"meta": {"href": st["meta"]["href"], "type": "state",
+                                           "mediaType": "application/json"}}
+                    break
+            if not state_meta:
+                out.w("WARN: статус 'Планируется' не найден в МойСкладе - заказ создастся со статусом по умолчанию")
+        except Exception as e:
+            out.w(f"WARN: не удалось получить статусы заказов: {e}")
         # материалы из техкарты: positions с пересчётом количества на объём партии + резерв
         # (API не автозаполняет материалы из карты и не даёт дописать их позже -
         # только одним куском в момент создания; reserve - поле каждой позиции)
@@ -613,6 +627,8 @@ def create_production_order(batch_id):
             "positions": positions,
             # склад НЕ передаём сознательно: остаётся склад по умолчанию (из карты/настроек)
         }
+        if state_meta:
+            payload["state"] = state_meta
         r = cli.post(f"{API}/entity/processingorder", json=payload)
         if r.status_code != 200:
             out.w(f"ERROR creating: HTTP {r.status_code}")

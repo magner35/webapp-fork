@@ -2085,9 +2085,9 @@ function mnFillFromLoaded() {
 }
 
 function mnApplyParsed(p, srcLabel) {
-  // серийный номер из файла: только если поле похоже на номер ПИП (число)
+  // серийный номер берётся из файла проливной (ячейка ПИП); поле можно править вручную
   const fp = String(p.pip != null ? p.pip : "").trim();
-  if (/^\d{4,}$/.test(fp)) $("#mn-serial-in").value = fp;
+  if (fp) $("#mn-serial-in").value = fp;
   $("#mn-qlm").value = (p.q_lm != null && p.q_lm !== "") ? p.q_lm : "";
   $("#mn-qm3").value = (p.q_m3h != null && p.q_m3h !== "") ? p.q_m3h : "";
   const n = npointsFor($("#pg-ver").value || "061");

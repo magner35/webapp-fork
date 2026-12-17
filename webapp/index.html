@@ -117,6 +117,12 @@
   body.dark .st-bron { background:#16303a; color:#aaddff; }
   .st-dev { background:#7c3aed; color:#fff; }
   body.dark .st-dev { background:#2a2240; color:#ccc2ff; }
+  .st-acc { background:#10b981; color:#fff; }
+  body.dark .st-acc { background:#124a38; color:#a7e8cf; }
+  .sh-ok { color:#15803d; font-weight:700; }
+  body.dark .sh-ok { color:#4ade80; }
+  .sh-notest { color:#b45309; font-weight:700; }
+  body.dark .sh-notest { color:#fbbf24; }
   .st-none { background:var(--st-none-bg); color:var(--st-none-tx); }
   .st-cancel { background:#dc2626; color:#fff; }
   body.dark .st-cancel { background:#5a1a1a; color:#ff9999; }
@@ -843,7 +849,7 @@ function makePlanView(P, title) {
       if (!d.ok) throw new Error(d.error || "ошибка SQL");
       d.items.forEach(it => {
         const tr = document.createElement("tr");
-        tr.innerHTML = `<td><input type="checkbox" class="pi-cb" data-id="${it.id}" title="Отметить изделие для операций «Принять», «Отменить приёмку», «Прошёл ОТК», «Удалить»"></td><td>${it.id}</td><td>${esc(it.shifr || "—")}</td><td>${esc(it.inv || "—")}</td><td>${esc(it.status || "—")}</td><td>${esc(it.name || "—")}</td><td>${esc(it.period || "—")}</td><td>${esc(it.dtest || "—")}</td><td>${esc(it.acc || "—")}</td><td>${esc(it.ship || "—")}</td><td>${esc(it.fact || "—")}</td>`;
+        tr.innerHTML = `<td><input type="checkbox" class="pi-cb" data-id="${it.id}" title="Отметить изделие для операций «Принять», «Отменить приёмку», «Прошёл ОТК», «Удалить»"></td><td>${it.id}</td><td>${it.shifr ? `<span class="${it.dtest ? 'sh-ok' : 'sh-notest'}" title="${it.dtest ? 'ОТК пройден (есть дата испытаний)' : 'Нет даты испытаний (ОТК не пройден)'}">${esc(it.shifr)}</span>` : "—"}</td><td>${esc(it.inv || "—")}</td><td>${itemStatusChip(it.status)}</td><td>${esc(it.name || "—")}</td><td>${esc(it.period || "—")}</td><td>${esc(it.dtest || "—")}</td><td>${esc(it.acc || "—")}</td><td>${esc(it.ship || "—")}</td><td>${esc(it.fact || "—")}</td>`;
         tb.appendChild(tr);
       });
       setStatus(`Партия ${batch.id}: ${d.items.length} поз.`, "status-ok");
@@ -1337,6 +1343,13 @@ function statusChipHtml(st) {
 }
 function statusCls(st) {
   return /разработк/i.test(st) ? "st-dev" : /отк/i.test(st) ? "st-otk" : /отгруж/i.test(st) ? "st-shipped" : /производств/i.test(st) ? "st-prod" : /бронь/i.test(st) ? "st-bron" : "st-none";
+}
+// статусы изделий «Содержимого партии»: принят / отгружен / в производстве / в плане / приостановлено
+function itemStatusChip(st) {
+  st = (st || "").trim();
+  if (!st) return `<span class="st-chip st-none">—</span>`;
+  const cls = /отгруж/i.test(st) ? "st-shipped" : /принят/i.test(st) ? "st-acc" : /в плане/i.test(st) ? "st-none" : /приостанов/i.test(st) ? "st-otk" : /производств/i.test(st) ? "st-prod" : "st-none";
+  return `<span class="st-chip ${cls}">${esc(st)}</span>`;
 }
 
 async function loadTask(id) {

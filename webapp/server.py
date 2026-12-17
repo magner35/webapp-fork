@@ -165,9 +165,9 @@ def _update_via_zip():
     if not sha:
         raise RuntimeError("не удалось определить последний коммит на GitHub")
     # «уже последняя версия» - по РАБОТАЮЩЕЙ версии (как в update-check), не по маркеру
+    marker = REPO / ".update_sha"
     cur = APP_VERSION.split("|")[0]
     if cur == "unknown":
-        marker = REPO / ".update_sha"
         cur = marker.read_text(encoding="utf-8").strip() if marker.exists() else "unknown"
     if sha == cur:
         raise RuntimeError("обновления нет - уже последняя версия")

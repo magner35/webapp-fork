@@ -660,7 +660,7 @@ document.getElementById("update-modal").addEventListener("click", (e) => {
 $("#upd-check").onclick = () => withBusy($("#upd-check"), () => updCheck(false, true));
 $("#upd-run").onclick = () => withBusy($("#upd-run"), async () => {
   if (!confirm("Обновить приложение до версии с GitHub и перезапустить сервер?\nСтраница перезагрузится автоматически. Локальные правки отслеживаемых файлов будут сброшены.")) return;
-  appendLog("Обновление приложения: git fetch + reset к origin/main...", true);
+  appendLog("Обновление приложения: скачивание новой версии с GitHub...", true);
   setStatus("Обновление, сервер перезапускается...");
   try {
     const d = await call("/api/update-run", {});

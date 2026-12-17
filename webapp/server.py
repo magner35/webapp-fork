@@ -483,6 +483,44 @@ def api_msstatus():
     except Exception as e:
         return dict(ok=False, error=f"moysklad unavailable: {e}")
 
+# Заказы на производство (processingorder): имя = ID партии датчика
+_ms_po_cache = {"t": 0.0, "map": {}}
+_ms_po_lock = threading.Lock()
+
+def fetch_ms_po_map():
+    token = ms_token()
+    result = {}
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json;charset=utf-8"}
+    with httpx.Client(timeout=25, headers=headers) as cli:
+        off = 0
+        for _ in range(10):
+            r = cli.get("https://api.moysklad.ru/api/remap/1.2/entity/processingorder",
+                        params={"limit": 100, "offset": off, "expand": "state"})
+            r.raise_for_status()
+            d = r.json()
+            for po in d.get("rows", []):
+                st = po.get("state") or {}
+                result[str(po.get("name"))] = {"st": st.get("name", ""),
+                                               "col": str(st.get("color", "")),
+                                               "msid": po.get("id", "")}
+            if not d.get("meta", {}).get("nextHref"):
+                break
+            off += 100
+    return result
+
+@app.get("/api/msporder")
+def api_msporder(refresh: str = ""):
+    with _ms_po_lock:
+        if not refresh and time.time() - _ms_po_cache["t"] < 60:
+            return dict(ok=True, map=_ms_po_cache["map"])
+    try:
+        m = fetch_ms_po_map()
+        with _ms_po_lock:
+            _ms_po_cache.update(t=time.time(), map=m)
+        return dict(ok=True, map=m)
+    except Exception as e:
+        return dict(ok=False, error=f"moysklad unavailable: {e}")
+
 # ---------------------------------------------------------------- план производства
 
 PLAN_NAMES = ("Вторичный электронный прибор", "Кабель соединительный", "Датчик")

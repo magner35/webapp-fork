@@ -373,7 +373,7 @@
       </div>
       <div id="plan-wrap" style="max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:0">
         <table id="plan-tl">
-          <thead><tr><th class="sortable" data-key="id">ID</th><th class="sortable" data-key="name">Наименование</th><th class="sortable" data-key="kd">КД ID</th><th class="sortable" data-key="shifr">Шифр изделия</th><th class="sortable" data-key="cnt">Количество</th><th class="sortable" data-key="status">Статус партии</th><th class="sortable" data-key="add">Добавлено</th></tr></thead>
+          <thead><tr><th class="sortable" data-key="id">ID</th><th class="sortable" data-key="name">Наименование</th><th class="sortable" data-key="kd">КД ID</th><th class="sortable" data-key="shifr">Шифр изделия</th><th class="sortable" data-key="cnt">Количество</th><th class="sortable" data-key="status">Статус партии</th><th class="sortable" data-key="add">Добавлено</th><th>Мой склад</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
@@ -770,10 +770,14 @@ function makePlanView(P, title) {
       tr.dataset.id = it.id;
       const qcCell = el("plan-issue-filter") ? `<td>${esc(it.qc || "—")}</td>` : "";
       const nb = newIds.has(it.id) ? `<span class="badge-new">NEW</span>` : "";
-      tr.innerHTML = `<td>${it.id}</td><td>${esc(it.name)}${nb}</td><td>${esc(it.kd || "—")}</td><td>${esc(it.shifr)}</td><td>${it.cnt}</td><td>${planStatusSel(it)}</td>${qcCell}<td>${esc(it.add || "—")}</td>`;
+      const msCell = it.name === "Датчик"
+        ? `<span class="ms-chip" data-bid="${it.id}" title="Статус заказа на производство в МойСкладе">…</span>`
+        : `<span class="ms-chip ms-done-none" title="Заказы на производство создаются только для датчиков">—</span>`;
+      tr.innerHTML = `<td>${it.id}</td><td>${esc(it.name)}${nb}</td><td>${esc(it.kd || "—")}</td><td>${esc(it.shifr)}</td><td>${it.cnt}</td><td>${planStatusSel(it)}</td>${qcCell}<td>${esc(it.add || "—")}</td><td>${msCell}</td>`;
       tr.onclick = () => { newIds.delete(it.id); const b = tr.querySelector(".badge-new"); if (b) b.remove(); loadItems(it); };
       tb.appendChild(tr);
     });
+    if (mspoMap) msPoFill();
     el("plan-tl").querySelectorAll("select.st-sel").forEach(s2 => {
       s2.onclick = (e) => e.stopPropagation();
       s2.onchange = async (e) => {
@@ -805,6 +809,41 @@ function makePlanView(P, title) {
     s2.innerHTML = `<option value="">все</option>` + names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
     if (names.includes(cur)) s2.value = cur; else fname = "";
   }
+  // --- «Мой склад»: заказы на производство (только для датчиков) ---
+  let mspoMap = null;
+  function msPoFill() {
+    el("plan-tl").querySelectorAll(".ms-chip[data-bid]").forEach(chip => {
+      const e = mspoMap && mspoMap[chip.dataset.bid];
+      if (!e) {
+        chip.textContent = "— нет";
+        chip.classList.add("ms-done-none");
+        chip.title = "Заказа на производство с именем = ID партии в МойСкладе нет (создай кнопкой «Создать заказ»)";
+        return;
+      }
+      chip.textContent = e.st || "—";
+      if (e.msid) {
+        chip.classList.add("linked");
+        chip.dataset.msid = e.msid;
+        chip.title = "Открыть заказ на производство в МойСкладе";
+        chip.style.background = msColorHex(e.col);
+        chip.style.color = msTextColor(e.col);
+      }
+    });
+  }
+  function loadMsPo(force) {
+    fetch("/api/msporder" + (force ? "?refresh=1" : "")).then(r => r.json()).then(d => {
+      if (!d.ok) return;
+      mspoMap = d.map;
+      msPoFill();
+    }).catch(() => {});
+  }
+  el("plan-tl").addEventListener("click", (e) => {
+    const chip = e.target.closest(".ms-chip.linked");
+    if (chip && chip.dataset.msid) {
+      e.stopPropagation();
+      window.open("https://online.moysklad.ru/app/#processingorder/edit?id=" + chip.dataset.msid, "_blank");
+    }
+  });
   async function load() {
     setStatus(`Загрузка (${title})...`);
     try {
@@ -817,6 +856,7 @@ function makePlanView(P, title) {
       renderList();
       setStatus(`${title}: загружено`, "status-ok");
       loadShifrs();
+      loadMsPo();
     } catch (e) {
       appendLog(`${title}: ` + e.message, false);
       setStatus("Ошибка загрузки", "status-err");
@@ -1020,6 +1060,7 @@ function makePlanView(P, title) {
       const lines = (d.output || "").split("\n").filter(l => l.trim());
       for (const l of lines) appendLog(l, d.ok);
       setStatus(d.ok ? "Заказ создан" : "Ошибка создания заказа", d.ok ? "status-ok" : "status-err");
+      if (d.ok) loadMsPo(true);
     } catch (e) {
       appendLog("Заказ не создан: " + e.message, false);
       setStatus("Ошибка создания заказа", "status-err");

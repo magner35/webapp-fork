@@ -150,8 +150,10 @@ async def api_update_run():
                              creationflags=0x00000008 | 0x00000200,  # DETACHED_PROCESS | NEW_PROCESS_GROUP
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except Exception as e:
-            _upd_busy = False
             return dict(ok=False, error=str(e)[:300])
+        finally:
+            # при отказах флаг освобождается; при успехе процесс всё равно завершится
+            _upd_busy = False
         threading.Timer(1.5, lambda: os._exit(0)).start()
         return dict(ok=True, restarting=True, output="reset to origin/main, сервер перезапускается")
 

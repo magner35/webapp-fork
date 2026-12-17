@@ -2085,9 +2085,8 @@ function mnFillFromLoaded() {
 }
 
 function mnApplyParsed(p, srcLabel) {
-  // серийный номер берётся из файла проливной (ячейка ПИП); поле можно править вручную
-  const fp = String(p.pip != null ? p.pip : "").trim();
-  if (fp) $("#mn-serial-in").value = fp;
+  // серийный номер: из ячейки ПИП файла, если число, иначе из имени файла (_N_16570_)
+  if (p.serial) $("#mn-serial-in").value = p.serial;
   $("#mn-qlm").value = (p.q_lm != null && p.q_lm !== "") ? p.q_lm : "";
   $("#mn-qm3").value = (p.q_m3h != null && p.q_m3h !== "") ? p.q_m3h : "";
   const n = npointsFor($("#pg-ver").value || "061");
@@ -2104,30 +2103,41 @@ function mnApplyParsed(p, srcLabel) {
     ` — источник: ${srcLabel}`;
 }
 
+// файл, выбранный через диалог браузера: браузер не даёт полный путь, поэтому
+// перечитываем его содержимое напрямую (без «Из файла»)
+let mnPickedFile = null;
+async function mnUploadFile(f, displayName) {
+  const r = await fetch("/api/proliv-file?name=" + encodeURIComponent(f.name),
+                        { method: "POST", body: await f.arrayBuffer(), headers: { "Content-Type": "application/octet-stream" } });
+  const d = await r.json();
+  if (!d.ok) { setStatus(d.error || "Не удалось разобрать файл", "status-err"); return; }
+  mnApplyParsed(d, "выбранный файл " + f.name);
+  appendLog(`Проливная из файла ${displayName}: ПИП ${d.pip != null ? d.pip : "?"}, серийник ${d.serial || "не найден"}`, true);
+}
 $("#mn-loadpath").onclick = async () => {
   const p = $("#mn-path").value.trim();
   if (!p) { setStatus("Укажи путь к файлу проливной", "status-err"); return; }
+  // если в поле имя файла, выбранного через диалог - перечитываем сам файл
+  if (mnPickedFile && p === mnPickedFile.name) {
+    try { await mnUploadFile(mnPickedFile, p); } catch (e) { setStatus("Ошибка чтения файла: " + e, "status-err"); }
+    return;
+  }
   try {
     const d = await call("/api/proliv-file?path=" + encodeURIComponent(p));
     if (!d.ok) { setStatus(d.error || "Не удалось разобрать файл", "status-err"); return; }
     mnApplyParsed(d, "файл " + p);
     let pts = 0;
     for (let i = 1; i <= 10; i++) { const v = d["K" + i]; if (v != null && v !== "") pts++; }
-    appendLog(`Проливная из файла ${p}: ПИП ${d.pip != null ? d.pip : "?"}, точек: ${pts}`, true);
+    appendLog(`Проливная из файла ${p}: серийник ${d.serial || "не найден"}, точек: ${pts}`, true);
   } catch (e) { setStatus("Ошибка чтения файла: " + e, "status-err"); }
 };
 $("#mn-pick").onclick = () => $("#mn-file").click();
 $("#mn-file").onchange = async () => {
   const f = $("#mn-file").files[0];
   if (!f) return;
-  try {
-    const r = await fetch("/api/proliv-file", { method: "POST", body: await f.arrayBuffer(), headers: { "Content-Type": "application/octet-stream" } });
-    const d = await r.json();
-    if (!d.ok) { setStatus(d.error || "Не удалось разобрать файл", "status-err"); return; }
-    $("#mn-path").value = f.name;
-    mnApplyParsed(d, "выбранный файл " + f.name);
-    appendLog(`Проливная из файла ${f.name}: ПИП ${d.pip != null ? d.pip : "?"}`, true);
-  } catch (e) { setStatus("Ошибка чтения файла: " + e, "status-err"); }
+  mnPickedFile = f;
+  $("#mn-path").value = f.name;
+  try { await mnUploadFile(f, f.name); } catch (e) { setStatus("Ошибка чтения файла: " + e, "status-err"); }
 };
 
 $("#pg-manual").onclick = () => {

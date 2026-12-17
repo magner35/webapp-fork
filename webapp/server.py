@@ -1004,6 +1004,21 @@ def _parse_proliv_sheet(sh):
         out[key] = v
     return out
 
+def _serial_from_proliv(path_or_name, pip_val):
+    """Серийник ПИП: ячейка ПИП (если число), затем имя файла (_N_16570_ или
+    отдельное число 5-7 цифр - номер прибора в имени проливки)."""
+    pv = str(pip_val or "").strip()
+    if pv.isdigit():
+        return pv
+    base = os.path.basename(path_or_name)
+    m = re.search(r"_N[_ ](\d{3,8})(?=\D|$)", base)
+    if m:
+        return m.group(1)
+    m = re.search(r"(?<![\d._])(\d{5,7})(?![\d._])", base)
+    if m:
+        return m.group(1)
+    return ""
+
 @app.get("/api/proliv-file")
 def api_proliv_file(path: str = ""):
     # произвольный файл проливной по пути (для прошивки без поиска по Z:)
@@ -1014,20 +1029,25 @@ def api_proliv_file(path: str = ""):
     try:
         import xlrd
         sh = xlrd.open_workbook(p).sheet_by_index(0)
-        return dict(ok=True, found=True, path=p, **_parse_proliv_sheet(sh))
+        cells = _parse_proliv_sheet(sh)
+        return dict(ok=True, found=True, path=p,
+                    serial=_serial_from_proliv(p, cells.get("pip")), **cells)
     except Exception as e:
         return dict(ok=False, error=f"не удалось разобрать файл: {e}")
 
 @app.post("/api/proliv-file")
-async def api_proliv_file_upload(request: Request):
-    # проливной файл, выбранный в браузере: сырые байты -> xlrd из памяти
+async def api_proliv_file_upload(request: Request, name: str = ""):
+    # проливной файл, выбранный в браузере: сырые байты -> xlrd из памяти;
+    # name - имя файла (для извлечения серийника из имени)
     data = await request.body()
     if not data:
         return dict(ok=False, error="пустой файл")
     try:
         import xlrd
         sh = xlrd.open_workbook(file_contents=data).sheet_by_index(0)
-        return dict(ok=True, found=True, path="(выбранный файл)", **_parse_proliv_sheet(sh))
+        cells = _parse_proliv_sheet(sh)
+        return dict(ok=True, found=True, path=name or "(выбранный файл)",
+                    serial=_serial_from_proliv(name, cells.get("pip")), **cells)
     except Exception as e:
         return dict(ok=False, error=f"не удалось разобрать файл: {e}")
 

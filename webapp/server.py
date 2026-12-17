@@ -50,6 +50,112 @@ app = FastAPI(title="webapp-fork", docs_url="/docs")
 from settings_api import router as settings_router
 app.include_router(settings_router)
 
+# ---------------------------------------------------------------- self-update (GitHub)
+
+REPO = ROOT.parent
+GITHUB_REPO = "magner35/webapp-fork"
+
+def _git_version():
+    try:
+        p = subprocess.run(["git", "-C", str(REPO), "log", "-1", "--format=%h|%cd",
+                            "--date=format:%d.%m.%Y %H:%M"], capture_output=True, timeout=10)
+        s = p.stdout.decode("utf-8", errors="replace").strip()
+        return s if s else "unknown"
+    except Exception:
+        return "unknown"
+
+APP_VERSION = _git_version()
+_upd_cache = {"ts": 0.0, "data": None}
+_upd_busy = False
+
+def _git(*args, timeout=120):
+    return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, timeout=timeout)
+
+@app.get("/api/version")
+def api_version():
+    return dict(ok=True, version=APP_VERSION)
+
+@app.get("/api/update-check")
+def api_update_check():
+    # git fetch + сравнение HEAD с origin/main (без лимитов GitHub API), кэш 5 минут
+    now = time.time()
+    if _upd_cache["data"] and now - _upd_cache["ts"] < 300:
+        return _upd_cache["data"]
+    cur = APP_VERSION.split("|")[0]
+    try:
+        if _git("fetch", "origin").returncode != 0:
+            raise RuntimeError("git fetch failed - нет доступа к github.com")
+        cur = _git("rev-parse", "--short", "HEAD").stdout.decode().strip()
+        remote = _git("rev-parse", "--short", "origin/main").stdout.decode().strip()
+        ahead = int(_git("rev-list", "--count", "origin/main..HEAD").stdout.decode().strip() or 0)
+        behind = int(_git("rev-list", "--count", "HEAD..origin/main").stdout.decode().strip() or 0)
+        rm_log = _git("log", "-1", "--format=%s|%cd", "--date=format:%d.%m.%Y %H:%M", "origin/main")
+        rmsg, rdate = (rm_log.stdout.decode("utf-8", errors="replace").strip().split("|", 1) + [""])[:2]
+        info = dict(ok=True, current=cur, remote=remote, ahead=ahead, behind=behind,
+                    message=rmsg, date=rdate, update=behind > 0 and ahead == 0,
+                    unpushed=ahead > 0)
+    except Exception as e:
+        info = dict(ok=False, current=cur, error=str(e)[:200])
+    _upd_cache.update(ts=now, data=info)
+    return info
+
+@app.post("/api/update-run")
+async def api_update_run():
+    # git fetch + reset --hard origin/main + перезапуск сервера отдельным процессом.
+    # Отказ, если есть незапушенные локальные коммиты (иначе reset их потеряет).
+    global _upd_busy
+    if _upd_busy:
+        return dict(ok=False, error="update already running")
+    _upd_busy = True
+
+    def work():
+        global _upd_busy
+        try:
+            if _git("fetch", "origin").returncode != 0:
+                raise RuntimeError("git fetch failed")
+            ahead = int(_git("rev-list", "--count", "origin/main..HEAD").stdout.decode().strip() or 0)
+            behind = int(_git("rev-list", "--count", "HEAD..origin/main").stdout.decode().strip() or 0)
+            if ahead > 0:
+                raise RuntimeError(f"есть незапушенные локальные коммиты ({ahead}) - обновление отклонено")
+            if behind == 0:
+                return dict(ok=False, error="обновления нет - уже последняя версия")
+            r = _git("reset", "--hard", "origin/main")
+            if r.returncode != 0:
+                raise RuntimeError(r.stderr.decode(errors="replace")[-300:] or "git reset failed")
+            # helper-скрипт: ждёт завершения этого процесса, затем поднимает сервер заново
+            host, port = "127.0.0.1", "8088"
+            for i, a in enumerate(sys.argv):
+                if a == "--port" and i + 1 < len(sys.argv):
+                    port = sys.argv[i + 1]
+                if a == "--host" and i + 1 < len(sys.argv):
+                    host = sys.argv[i + 1]
+            upd_py = Path(os.environ.get("TEMP", ".")) / "webapp_selfupdate.py"
+            upd_py.write_text(
+                "import subprocess, sys, time, os\n"
+                f"pid, host, port, cwd = {os.getpid()}, {host!r}, {port!r}, {str(ROOT)!r}\n"
+                "for _ in range(120):\n"
+                "    r = subprocess.run(['tasklist', '/FI', f'PID eq {pid}'], capture_output=True)\n"
+                "    if b'No tasks' in r.stdout or b'INFO:' in r.stdout: break\n"
+                "    time.sleep(0.5)\n"
+                "req = os.path.join(cwd, 'requirements.txt')\n"
+                "if os.path.isfile(req):\n"
+                "    subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '-r', req], cwd=cwd)\n"
+                "log = open(os.path.join(os.environ.get('TEMP', '.'), 'webapp_fork.log'), 'ab')\n"
+                "subprocess.Popen([sys.executable, '-m', 'uvicorn', 'server:app', "
+                "'--host', host, '--port', port], cwd=cwd, stdout=log, stderr=subprocess.STDOUT, "
+                "creationflags=0x00000008 | 0x00000200)\n",
+                encoding="utf-8")
+            subprocess.Popen([sys.executable, str(upd_py)], cwd=str(ROOT),
+                             creationflags=0x00000008 | 0x00000200,  # DETACHED_PROCESS | NEW_PROCESS_GROUP
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception as e:
+            _upd_busy = False
+            return dict(ok=False, error=str(e)[:300])
+        threading.Timer(1.5, lambda: os._exit(0)).start()
+        return dict(ok=True, restarting=True, output="reset to origin/main, сервер перезапускается")
+
+    return await asyncio.to_thread(work)
+
 # ---------------------------------------------------------------- helpers
 
 def db():

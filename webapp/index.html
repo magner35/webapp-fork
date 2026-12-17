@@ -189,6 +189,7 @@
   }
   .theme-btn { background:transparent; border:1px solid #475569; border-radius:8px; padding:4px 12px; font-size:14px; cursor:pointer; color:#94a3b8; }
   .theme-btn:hover { background:#334155; }
+  #btn-update.upd-avail { background:#e6a700; border-color:#e6a700; color:#111827; font-weight:700; }
   /* навигация разделов: вкладки и кнопки (переключаются, вид хранится в localStorage) */
   #nav { display:flex; gap:4px; align-items:center; margin:0 0 12px; }
   #nav .tab, #nav .navbtn { border:1px solid var(--line); background:var(--input-bg); color:var(--muted); cursor:pointer; font:600 14px/1 inherit; padding:10px 18px; transition:background .15s,color .15s; }
@@ -197,7 +198,7 @@
   body.dark #nav .tab.active { background:#777; border-color:#777; }
   #nav.buttons .tab { border-radius:9px; }
   #nav .tab:hover, #nav .navbtn:hover { background:var(--hov-bg); }
-  #nav-mode { margin-left:auto; }
+  #btn-update { margin-left:auto; }
   .lbl-ske { background:transparent; color:var(--text); padding:2px 8px; border-radius:6px; font-weight:700; }
   body.dark .lbl-ske { background:transparent; color:#ccc; }
   .lbl-pr { background:transparent; color:var(--text); padding:2px 8px; border-radius:6px; font-weight:700; }
@@ -223,7 +224,7 @@
   <nav id="nav" class="tabs">
     <button class="tab active" data-page="tasks" title="Задания из «Учет клиентов», операции с ними, прошивка СКЭ и печать этикеток">Производственные задания</button>
     <button class="tab" data-page="plan" title="Партии изделий, их содержимое, приёмка и статистика приёмки">План производства</button>
-    <button class="theme-btn" id="nav-mode" title="переключить вид разделов: вкладки / кнопки">⇄</button>
+    <button class="theme-btn" id="btn-update" title="Проверить обновления приложения с GitHub и обновить">⟳ Обновить</button>
   </nav>
 
   <section id="page-tasks">
@@ -456,6 +457,23 @@
       </div>
     </div>
   </div>
+  <div id="update-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:100;align-items:center;justify-content:center">
+    <div style="background:var(--card);border:1px solid var(--line);border-radius:10px;min-width:540px;max-width:92vw;padding:16px 20px;box-shadow:0 10px 40px rgba(0,0,0,.4)">
+      <div class="row" style="justify-content:space-between;margin-bottom:12px">
+        <h2 style="margin:0">Обновление приложения</h2>
+        <button id="upd-close" class="sec" style="padding:2px 10px">✕</button>
+      </div>
+      <div class="row" style="margin-bottom:8px"><label style="min-width:170px">Установлена версия:</label><span id="upd-cur" class="hint">…</span></div>
+      <div class="row" style="margin-bottom:8px"><label style="min-width:170px">Версия на GitHub (main):</label><span id="upd-remote" class="hint">…</span></div>
+      <p class="hint" id="upd-msg" style="margin:6px 0"></p>
+      <div class="warn" id="upd-warn" style="display:none"></div>
+      <div class="row" style="margin-top:12px">
+        <button id="upd-check" class="sec" title="Сверить версию с GitHub заново">Проверить</button>
+        <button id="upd-run" title="Загрузить новую версию с GitHub, перезапустить сервер и перезагрузить страницу. Локальные правки отслеживаемых файлов будут сброшены">Обновить и перезапустить</button>
+      </div>
+      <p class="hint">Обновление = git fetch + сброс ветки main к origin/main, установка зависимостей (requirements.txt) и автоперезапуск сервера. Секреты (config_local.py, токен) не трогаются.</p>
+    </div>
+  </div>
   <div id="settings-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:100;align-items:center;justify-content:center">
     <div style="background:var(--card);border:1px solid var(--line);border-radius:10px;min-width:640px;max-width:92vw;max-height:90vh;overflow:auto;padding:16px 20px;box-shadow:0 10px 40px rgba(0,0,0,.4)">
       <div class="row" style="justify-content:space-between;margin-bottom:12px">
@@ -590,15 +608,80 @@ document.getElementById("settings-modal").addEventListener("click", (e) => {
   if (e.target === e.currentTarget) e.currentTarget.style.display = "none";
 });
 
-// section navigation: two visual modes (tabs / buttons), both persisted
+// --- обновление приложения (GitHub) ---
+function updBadge(on, info) {
+  const b = $("#btn-update");
+  if (!b) return;
+  b.classList.toggle("upd-avail", !!on);
+  b.title = on ? `Доступна новая версия: ${info || ""} — нажми для обновления`
+               : "Проверить обновления приложения с GitHub и обновить";
+}
+async function updCheck(silent) {
+  $("#upd-cur").textContent = "…";
+  $("#upd-remote").textContent = "…";
+  $("#upd-msg").textContent = "";
+  $("#upd-warn").style.display = "none";
+  $("#upd-run").disabled = true;
+  try {
+    const d = await call("/api/update-check");
+    $("#upd-cur").textContent = d.current || "?";
+    if (!d.ok) {
+      $("#upd-remote").textContent = "ошибка: " + (d.error || "?");
+      return;
+    }
+    if (d.update) {
+      $("#upd-remote").innerHTML = `<b style="color:#e6a700">${d.remote} (${d.date || "?"})</b>`;
+      $("#upd-msg").textContent = "Коммит: " + (d.message || "");
+      $("#upd-warn").style.display = "";
+      $("#upd-warn").textContent = `Доступна новая версия ${d.remote}. «Обновить и перезапустить» скачает её и перезапустит сервер, страница перезагрузится сама.`;
+      $("#upd-run").disabled = false;
+      updBadge(true, d.remote);
+      if (!silent) appendLog(`Доступна новая версия приложения: ${d.remote} (${d.date || ""})`, true);
+    } else if (d.unpushed) {
+      $("#upd-remote").textContent = `${d.remote} — на GitHub НЕТ ${d.ahead} локального(ых) коммита(ов), запушь их`;
+      $("#upd-msg").textContent = "Обновление отклонено, пока локальные коммиты не отправлены на GitHub.";
+    } else {
+      $("#upd-remote").textContent = `${d.remote} (${d.date || "?"}) — совпадает`;
+      $("#upd-msg").textContent = "Установлена последняя версия.";
+      updBadge(false);
+    }
+  } catch (e) {
+    $("#upd-remote").textContent = "недоступен: " + e;
+  }
+}
+$("#btn-update").onclick = () => { $("#update-modal").style.display = "flex"; updCheck(false); };
+$("#upd-close").onclick = () => { $("#update-modal").style.display = "none"; };
+document.getElementById("update-modal").addEventListener("click", (e) => {
+  if (e.target === e.currentTarget) e.currentTarget.style.display = "none";
+});
+$("#upd-check").onclick = () => withBusy($("#upd-check"), updCheck(false));
+$("#upd-run").onclick = () => withBusy($("#upd-run"), async () => {
+  if (!confirm("Обновить приложение до версии с GitHub и перезапустить сервер?\nСтраница перезагрузится автоматически. Локальные правки отслеживаемых файлов будут сброшены.")) return;
+  appendLog("Обновление приложения: git fetch + reset к origin/main...", true);
+  setStatus("Обновление, сервер перезапускается...");
+  try {
+    const d = await call("/api/update-run", {});
+    if (!d.ok) throw new Error(d.error || "ошибка");
+    appendLog("Новая версия применена, сервер перезапускается...", true);
+    setStatus("Сервер перезапускается, страница обновится сама...", "status-ok");
+    let tries = 0;
+    const t = setInterval(() => {
+      tries++;
+      fetch("/api/version", { cache: "no-store" })
+        .then(r => { if (r.ok) { clearInterval(t); location.reload(); } })
+        .catch(() => {});
+      if (tries > 45) { clearInterval(t); location.reload(); }
+    }, 2000);
+  } catch (e) {
+    appendLog("Обновление не выполнено: " + e.message, false);
+    setStatus("Ошибка обновления", "status-err");
+  }
+});
+updCheck(true); // авто-проверка при загрузке страницы
+
+// section navigation: tabs
 (function() {
   const nav = $("#nav");
-  const applyMode = (mode) => {
-    nav.className = mode;
-    localStorage.setItem("navmode", mode);
-    $("#nav-mode").title = "вид разделов: " + (mode === "tabs" ? "вкладки" : "кнопки") + " (нажми для переключения)";
-  };
-  $("#nav-mode").onclick = () => applyMode(nav.className === "tabs" ? "buttons" : "tabs");
   nav.querySelectorAll(".tab").forEach(t => {
     t.onclick = () => {
       nav.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
@@ -609,7 +692,6 @@ document.getElementById("settings-modal").addEventListener("click", (e) => {
 
     };
   });
-  applyMode(localStorage.getItem("navmode") === "buttons" ? "buttons" : "tabs");
   const saved = localStorage.getItem("page");
   if (saved === "plan" || saved === "debug") nav.querySelector('.tab[data-page="plan"]').click();
 })();

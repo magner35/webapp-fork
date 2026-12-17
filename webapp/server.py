@@ -93,28 +93,56 @@ def _git(*args, timeout=120):
 def api_version():
     return dict(ok=True, version=APP_VERSION)
 
+def _latest_commit_info():
+    """(sha40, сообщение, дата) последнего коммита main.
+    Источник - Atom-лента коммитов (без лимитов GitHub API); резерв - API.
+    Lимит API: 60 запросов/час с IP - потому лента основная."""
+    import re as _re
+    try:
+        r = httpx.get(f"https://github.com/{GITHUB_REPO}/commits/main.atom",
+                      headers={"User-Agent": "webapp-fork"}, timeout=15, follow_redirects=True)
+        if r.status_code == 200 and "Grit::Commit" in r.text:
+            m = _re.search(r"Grit::Commit/([0-9a-f]{40})", r.text)
+            if m:
+                titles = _re.findall(r"<title[^>]*>([^<]+)</title>", r.text)
+                msg = titles[1] if len(titles) > 1 else (titles[0] if titles else "")
+                u = _re.search(r"<updated>([^<]+)</updated>", r.text)
+                date = ""
+                if u:
+                    try:
+                        date = datetime.fromisoformat(u.group(1).replace("Z", "+00:00")).strftime("%d.%m.%Y %H:%M")
+                    except Exception:
+                        date = u.group(1)[:10]
+                return m.group(1), msg, date
+    except Exception:
+        pass
+    r = httpx.get(f"https://api.github.com/repos/{GITHUB_REPO}/commits/main",
+                  headers={"Accept": "application/vnd.github+json", "User-Agent": "webapp-fork"},
+                  timeout=15, follow_redirects=True)
+    d = r.json()
+    if "sha" not in d:
+        raise RuntimeError((d.get("message") or "GitHub недоступен")[:200])
+    return (d["sha"], ((d.get("commit") or {}).get("message") or "").split("\n")[0],
+            ((d.get("commit") or {}).get("author") or {}).get("date", ""))
+
 @app.get("/api/update-check")
 def api_update_check(refresh: str = ""):
-    # сверка РАБОТАЮЩЕЙ версии с последним коммитом на GitHub (публичный API),
-    # кэш 5 минут; refresh=1 - игнорировать кэш (кнопка «Проверить»).
+    # сверка РАБОТАЮЩЕЙ версии с последним коммитом на GitHub (Atom-лента, без лимитов API),
+    # кэш 15 минут; refresh=1 - игнорировать кэш (кнопка «Проверить»).
     # Обновление всегда применяется ZIP-архивом, git не требуется.
     now = time.time()
-    if not refresh and _upd_cache["data"] and now - _upd_cache["ts"] < 300:
+    if not refresh and _upd_cache["data"] and now - _upd_cache["ts"] < 900:
         return _upd_cache["data"]
     cur = APP_VERSION.split("|")[0]
     try:
-        r = httpx.get(f"https://api.github.com/repos/{GITHUB_REPO}/commits/main",
-                      headers={"Accept": "application/vnd.github+json", "User-Agent": "webapp-fork"},
-                      timeout=15, follow_redirects=True)
-        d = r.json()
-        remote = (d.get("sha") or "")[:7]
+        sha, msg, date = _latest_commit_info()
+        remote = sha[:7]
         ahead = 0
         if _git_ok():
             # защита каталога-разработки: незапушенные коммиты блокируют обновление
             ahead = int(_git("rev-list", "--count", "origin/main..HEAD").stdout.decode().strip() or 0)
         info = dict(ok=True, mode="zip", current=cur, remote=remote,
-                    message=((d.get("commit") or {}).get("message") or "").split("\n")[0],
-                    date=((d.get("commit") or {}).get("author") or {}).get("date", ""),
+                    message=msg, date=date,
                     update=bool(remote) and remote != cur and ahead == 0,
                     unpushed=ahead > 0)
     except Exception as e:
@@ -123,17 +151,15 @@ def api_update_check(refresh: str = ""):
     return info
 
 def _update_via_zip():
-    """Обновление на машине без git: скачать ZIP-архив main с GitHub (публичный,
-    авторизация не нужна), распаковать и скопировать поверх каталога приложения.
+    """Обновление: скачать ZIP-архив main с GitHub (codeload, без API и лимитов),
+    распаковать и скопировать поверх каталога приложения.
     Возвращает (sha, число скопированных файлов)."""
     import shutil
     import zipfile
-    r = httpx.get(f"https://api.github.com/repos/{GITHUB_REPO}/commits/main",
-                  headers={"Accept": "application/vnd.github+json", "User-Agent": "webapp-fork"},
-                  timeout=15, follow_redirects=True)
-    sha = (r.json().get("sha") or "")[:7]
+    sha40, _msg, _date = _latest_commit_info()
+    sha = sha40[:7]
     if not sha:
-        raise RuntimeError("GitHub API не вернул sha последнего коммита")
+        raise RuntimeError("не удалось определить последний коммит на GitHub")
     # «уже последняя версия» - по РАБОТАЮЩЕЙ версии (как в update-check), не по маркеру
     cur = APP_VERSION.split("|")[0]
     if cur == "unknown":
@@ -141,7 +167,7 @@ def _update_via_zip():
         cur = marker.read_text(encoding="utf-8").strip() if marker.exists() else "unknown"
     if sha == cur:
         raise RuntimeError("обновления нет - уже последняя версия")
-    zr = httpx.get(f"https://api.github.com/repos/{GITHUB_REPO}/zipball/main",
+    zr = httpx.get(f"https://codeload.github.com/{GITHUB_REPO}/zip/refs/heads/main",
                    headers={"User-Agent": "webapp-fork"}, timeout=300, follow_redirects=True)
     zr.raise_for_status()
     tmp = Path(os.environ.get("TEMP", ".")) / "webapp_update"

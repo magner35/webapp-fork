@@ -649,6 +649,9 @@ async function updCheck(silent, force) {
       $("#upd-msg").textContent = "Установлена последняя версия.";
       updBadge(false);
     }
+    if (d.mode === "zip") {
+      $("#upd-msg").textContent = ($("#upd-msg").textContent + " · git не найден: обновление скачивает ZIP-архив с GitHub, авторизация не нужна (репозиторий публичный).");
+    }
   } catch (e) {
     $("#upd-remote").textContent = "недоступен: " + e;
   }

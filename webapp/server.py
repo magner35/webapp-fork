@@ -60,13 +60,31 @@ def _git_version():
         p = subprocess.run(["git", "-C", str(REPO), "log", "-1", "--format=%h|%cd",
                             "--date=format:%d.%m.%Y %H:%M"], capture_output=True, timeout=10)
         s = p.stdout.decode("utf-8", errors="replace").strip()
-        return s if s else "unknown"
+        if s:
+            return s
+    except Exception:
+        pass
+    # без git - маркер последнего архивного обновления (.update_sha в корне)
+    try:
+        return (REPO / ".update_sha").read_text(encoding="utf-8").strip() or "unknown"
     except Exception:
         return "unknown"
 
 APP_VERSION = _git_version()
 _upd_cache = {"ts": 0.0, "data": None}
 _upd_busy = False
+_git_ok_cache = None
+
+def _git_ok():
+    """Есть ли git в системе (кэшируется). Нет - обновление идёт ZIP-архивом с GitHub."""
+    global _git_ok_cache
+    if _git_ok_cache is None:
+        try:
+            subprocess.run(["git", "--version"], capture_output=True, timeout=10)
+            _git_ok_cache = True
+        except Exception:
+            _git_ok_cache = False
+    return _git_ok_cache
 
 def _git(*args, timeout=120):
     return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, timeout=timeout)
@@ -78,10 +96,28 @@ def api_version():
 @app.get("/api/update-check")
 def api_update_check(refresh: str = ""):
     # git fetch + сравнение HEAD с origin/main (без лимитов GitHub API), кэш 5 минут;
-    # refresh=1 - игнорировать кэш (кнопка «Проверить»)
+    # refresh=1 - игнорировать кэш (кнопка «Проверить»).
+    # Без git в системе: сверка по публичному GitHub API, обновление - ZIP-архивом.
     now = time.time()
     if not refresh and _upd_cache["data"] and now - _upd_cache["ts"] < 300:
         return _upd_cache["data"]
+    if not _git_ok():
+        try:
+            marker = REPO / ".update_sha"
+            cur = marker.read_text(encoding="utf-8").strip() if marker.exists() else "unknown"
+            r = httpx.get(f"https://api.github.com/repos/{GITHUB_REPO}/commits/main",
+                          headers={"Accept": "application/vnd.github+json", "User-Agent": "webapp-fork"},
+                          timeout=15, follow_redirects=True)
+            d = r.json()
+            remote = (d.get("sha") or "")[:7]
+            info = dict(ok=True, mode="zip", current=cur, remote=remote, ahead=0, behind=0,
+                        message=((d.get("commit") or {}).get("message") or "").split("\n")[0],
+                        date=((d.get("commit") or {}).get("author") or {}).get("date", ""),
+                        update=bool(remote) and remote != cur, unpushed=False)
+        except Exception as e:
+            info = dict(ok=False, current=cur, error=str(e)[:200])
+        _upd_cache.update(ts=now, data=info)
+        return info
     cur = APP_VERSION.split("|")[0]
     try:
         if _git("fetch", "origin").returncode != 0:
@@ -92,13 +128,54 @@ def api_update_check(refresh: str = ""):
         behind = int(_git("rev-list", "--count", "HEAD..origin/main").stdout.decode().strip() or 0)
         rm_log = _git("log", "-1", "--format=%s|%cd", "--date=format:%d.%m.%Y %H:%M", "origin/main")
         rmsg, rdate = (rm_log.stdout.decode("utf-8", errors="replace").strip().split("|", 1) + [""])[:2]
-        info = dict(ok=True, current=cur, remote=remote, ahead=ahead, behind=behind,
+        info = dict(ok=True, mode="git", current=cur, remote=remote, ahead=ahead, behind=behind,
                     message=rmsg, date=rdate, update=behind > 0 and ahead == 0,
                     unpushed=ahead > 0)
     except Exception as e:
         info = dict(ok=False, current=cur, error=str(e)[:200])
     _upd_cache.update(ts=now, data=info)
     return info
+
+def _update_via_zip():
+    """Обновление на машине без git: скачать ZIP-архив main с GitHub (публичный,
+    авторизация не нужна), распаковать и скопировать поверх каталога приложения.
+    Возвращает (sha, число скопированных файлов)."""
+    import shutil
+    import zipfile
+    r = httpx.get(f"https://api.github.com/repos/{GITHUB_REPO}/commits/main",
+                  headers={"Accept": "application/vnd.github+json", "User-Agent": "webapp-fork"},
+                  timeout=15, follow_redirects=True)
+    sha = (r.json().get("sha") or "")[:7]
+    if not sha:
+        raise RuntimeError("GitHub API не вернул sha последнего коммита")
+    marker = REPO / ".update_sha"
+    cur = marker.read_text(encoding="utf-8").strip() if marker.exists() else "unknown"
+    if sha == cur:
+        raise RuntimeError("обновления нет - уже последняя версия")
+    zr = httpx.get(f"https://api.github.com/repos/{GITHUB_REPO}/zipball/main",
+                   headers={"User-Agent": "webapp-fork"}, timeout=300, follow_redirects=True)
+    zr.raise_for_status()
+    tmp = Path(os.environ.get("TEMP", ".")) / "webapp_update"
+    if tmp.exists():
+        shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True)
+    (tmp / "update.zip").write_bytes(zr.content)
+    with zipfile.ZipFile(zf := (tmp / "update.zip")) as z:
+        root = z.namelist()[0].split("/")[0]
+        z.extractall(tmp)
+    src_root = tmp / root
+    n_files = 0
+    for dirpath, dirnames, filenames in os.walk(src_root):
+        for fn in filenames:
+            s = Path(dirpath) / fn
+            rel = s.relative_to(src_root)
+            d = REPO / rel
+            d.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(s, d)
+            n_files += 1
+    marker.write_text(sha, encoding="utf-8")
+    shutil.rmtree(tmp, ignore_errors=True)
+    return sha, n_files
 
 @app.post("/api/update-run")
 async def api_update_run():
@@ -112,17 +189,21 @@ async def api_update_run():
     def work():
         global _upd_busy
         try:
-            if _git("fetch", "origin").returncode != 0:
-                raise RuntimeError("git fetch failed")
-            ahead = int(_git("rev-list", "--count", "origin/main..HEAD").stdout.decode().strip() or 0)
-            behind = int(_git("rev-list", "--count", "HEAD..origin/main").stdout.decode().strip() or 0)
-            if ahead > 0:
-                raise RuntimeError(f"есть незапушенные локальные коммиты ({ahead}) - обновление отклонено")
-            if behind == 0:
-                return dict(ok=False, error="обновления нет - уже последняя версия")
-            r = _git("reset", "--hard", "origin/main")
-            if r.returncode != 0:
-                raise RuntimeError(r.stderr.decode(errors="replace")[-300:] or "git reset failed")
+            if _git_ok():
+                if _git("fetch", "origin").returncode != 0:
+                    raise RuntimeError("git fetch failed")
+                ahead = int(_git("rev-list", "--count", "origin/main..HEAD").stdout.decode().strip() or 0)
+                behind = int(_git("rev-list", "--count", "HEAD..origin/main").stdout.decode().strip() or 0)
+                if ahead > 0:
+                    raise RuntimeError(f"есть незапушенные локальные коммиты ({ahead}) - обновление отклонено")
+                if behind == 0:
+                    raise RuntimeError("обновления нет - уже последняя версия")
+                r = _git("reset", "--hard", "origin/main")
+                if r.returncode != 0:
+                    raise RuntimeError(r.stderr.decode(errors="replace")[-300:] or "git reset failed")
+            else:
+                sha, n = _update_via_zip()
+                print(f"UPDATE(zip): {sha}, файлов {n}", flush=True)
             # helper-скрипт: ждёт завершения этого процесса, затем поднимает сервер заново
             host, port = "127.0.0.1", "8088"
             for i, a in enumerate(sys.argv):

@@ -123,6 +123,12 @@
   body.dark .sh-ok { color:#4ade80; }
   .sh-notest { color:#b45309; font-weight:700; }
   body.dark .sh-notest { color:#fbbf24; }
+  .comp-die { color:#2563eb; font-weight:600; }
+  body.dark .comp-die { color:#6d9bee; }
+  .comp-ks { color:#16a34a; font-weight:600; }
+  body.dark .comp-ks { color:#57c477; }
+  .comp-ske { color:#d97706; font-weight:700; }
+  body.dark .comp-ske { color:#e5a34d; }
   .st-none { background:var(--st-none-bg); color:var(--st-none-tx); }
   .st-cancel { background:#dc2626; color:#fff; }
   body.dark .st-cancel { background:#5a1a1a; color:#ff9999; }
@@ -1602,7 +1608,13 @@ function renderTaskList() {
   shown.forEach(t => {
     const tr = document.createElement("tr");
     tr.dataset.id = t.id;
-    const compHtml = (t.comp || "").split(", ").map(p => esc(p).replace(/ \u00d7(\d+)$/, " <b>\u00d7$1</b>")).join(", ");
+    // цветовая маркировка состава: ДИЭ - синий, КС - зелёный, СКЭ - жёлтый (как в статистике приёмки)
+    const compCls = (p) => /^ДИЭ/.test(p) ? "comp-die" : /^КС/.test(p) ? "comp-ks" : /^СКЭ/.test(p) ? "comp-ske" : "";
+    const compHtml = (t.comp || "").split(", ").map(p => {
+      const cls = compCls(p);
+      const body = esc(p).replace(/ \u00d7(\d+)$/, " <b>\u00d7$1</b>");
+      return cls ? `<span class="${cls}">${body}</span>` : body;
+    }).join(", ");
     const olCell = t.hasOl ? `<button class="mini" data-olid="${t.id}">Просмотреть</button>` : "не найден";
     const msLoaded = msStatusesLoaded;
     const msChip = !msLoaded

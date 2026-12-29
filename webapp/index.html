@@ -780,7 +780,9 @@ function makePlanView(P, title) {
       const msCell = it.name === "Датчик"
         ? `<span class="ms-chip" data-bid="${it.id}" title="Статус заказа на производство в МойСкладе">…</span>`
         : `<span class="ms-chip ms-done-none" title="Заказы на производство создаются только для датчиков">—</span>`;
-      tr.innerHTML = `<td>${it.id}</td><td>${esc(it.name)}${nb}</td><td>${esc(it.kd || "—")}</td><td>${esc(it.shifr)}</td><td>${it.cnt}</td><td>${planStatusSel(it)}</td>${qcCell}<td>${esc(it.add || "—")}</td><td>${msCell}</td>`;
+      // цвет шифра по наименованию партии: цвета статистики приёмки
+      const shifrCls = { "Датчик": "comp-die", "Кабель соединительный": "comp-ks", "Вторичный электронный прибор": "comp-ske" }[it.name] || "";
+      tr.innerHTML = `<td>${it.id}</td><td>${esc(it.name)}${nb}</td><td>${esc(it.kd || "—")}</td><td>${shifrCls ? `<span class="${shifrCls}">${esc(it.shifr)}</span>` : esc(it.shifr)}</td><td>${it.cnt}</td><td>${planStatusSel(it)}</td>${qcCell}<td>${esc(it.add || "—")}</td><td>${msCell}</td>`;
       tr.onclick = () => { newIds.delete(it.id); const b = tr.querySelector(".badge-new"); if (b) b.remove(); loadItems(it); };
       tb.appendChild(tr);
     });
